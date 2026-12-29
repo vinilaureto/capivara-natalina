@@ -48,6 +48,7 @@ Se o `git push` for recusado por falta de permissão, você ainda não é colabo
 
 - **O servidor decide.** Nunca confie no que o navegador manda: valide tudo em `src/index.js`.
 - **Regras em um lugar só.** Física e regras ficam em `public/shared.js`. Se o servidor e o navegador calcularem diferente, as capivaras dão trancos.
+- **A casinha fica.** Todo tema precisa ter a casinha com a porta que leva ao quarto e os nomes de quem está dentro. Veja [Mudar o tema do mapa](README.md#mudar-o-tema-do-mapa).
 - **Não perca pontos.** Toda mudança no `placar` precisa chamar `queueSave()`, que leva os dados ao D1. Para mudar a tabela do D1, crie um arquivo novo em `migrations/` e lembre que a sala publicada já tem dados no formato atual.
 - **Convivência de versões.** Logo depois de publicar, ainda há navegadores com o código antigo. Ao mudar as mensagens entre os dois lados, evite quebrar quem está jogando.
 - **Privacidade.** IP e localização só aparecem no `/admin`. Não grave, não registre em log e não envie aos jogadores.

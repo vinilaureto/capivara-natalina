@@ -50,6 +50,18 @@
         <span class="keys">Aperte <kbd>Enter</kbd> para falar</span><span class="touch">Toque para falar</span>
       </button>
     </aside>
+    <dialog class="photo box" id="photo" aria-labelledby="photoTitle">
+      <h2 id="photoTitle"></h2>
+      <img id="photoImg" alt="" hidden>
+      <p id="photoText"></p>
+      <p class="error" id="photoError" role="alert"></p>
+      <input type="file" id="photoFile" accept="image/*" aria-label="Escolher foto do computador" hidden>
+      <div class="row">
+        <button id="photoPick" type="button"></button>
+        <button class="plain" id="photoRemove" type="button">Tirar foto</button>
+        <button class="plain" id="photoClose" type="button">Fechar</button>
+      </div>
+    </dialog>
     <div class="stick" id="stick" hidden><i></i></div>
   </main>
   <div class="notice" id="notice" role="status"><p id="noticeText" hidden></p></div>
