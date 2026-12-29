@@ -16,8 +16,8 @@ export const GOLD_POINTS = 10;
 
 // Quem fica CRAB_MS seguidos no mar leva um beliscão do caranguejo: perde pontos e fica preso.
 // É surpresa: o jogo não avisa antes.
-export const CRAB_MS = 10_000;
-export const STUCK_MS = 20_000;
+export const CRAB_MS = 5_000;
+export const STUCK_MS = 10_000;
 export const CRAB_POINTS = 1;
 
 // Mordida entre capivaras.

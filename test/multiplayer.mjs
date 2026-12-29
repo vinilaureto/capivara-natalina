@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let server;
 
 // Nas partidas comuns o caranguejo fica fora: as capivaras de mentira param no mar sem querer.
-async function boot(gold, crab = 3_600_000, stuck = 20_000) {
+async function boot(gold, crab = 3_600_000, stuck = 10_000) {
   server = spawn("node_modules/.bin/wrangler",
     ["dev", "--port", PORT, "--persist-to", state, "--var", `GOLD_CHANCE:${gold}`, "--var", "SNOW_CHANCE:1", "--var", `ADMIN_SENHA:${ADMIN}`, "--var", `CRAB_MS:${crab}`, "--var", `STUCK_MS:${stuck}`, "--show-interactive-dev-session=false", "--inspector-port", "0"],
     { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
@@ -204,6 +204,16 @@ try {
   assert(heard[0].text.startsWith("Feliz Natal! x") && heard[0].text.length === 80);
   ok("chat chega aos outros, com limite de tamanho e de repetição");
 
+  ana.send({ t: "dance" });
+  assert.deepEqual([(await bia.wait("dance")).id, bia.log.find((m) => m.t === "dance").on], [ana.id, true]);
+  const late = new Bot("Tarde");
+  assert.equal((await late.wait("welcome")).players.find((p) => p.name === "Ana").dance, true, "quem chega depois não vê a dança");
+  late.ws.close();
+  ana.go(1, 0); ana.go(0, 0);
+  await sleep(200);
+  assert.equal(bia.log.filter((m) => m.t === "dance").at(-1).on, false, "continuou dançando depois de andar");
+  ok("dança aparece para todos, até para quem chega depois, e andar encerra");
+
   const admin = (pass, path = "/admin/conectados", body, type = "application/json") => fetch(`http://localhost:${PORT}${path}`, {
     method: body ? "POST" : "GET",
     body: body && JSON.stringify(body),
@@ -263,11 +273,17 @@ try {
   const scores = () => ana.board.map((r) => r.score).reduce((a, b) => a + b);
   const collected = () => ana.log.filter((m) => m.t === "got").reduce((a, m) => a + m.pts, 0);
   const others = scores() - collected();
+  bia.send({ t: "dance" }); leo.send({ t: "dance" });
+  await sleep(100);
   ana.send({ t: "bite" }); ana.send({ t: "bite" });
   await sleep(200);
   assert.equal(bites().length, 1, "mordeu sem recarregar");
   const [victim, third] = bites()[0].id === bia.id ? [bia, leo] : [leo, bia];
   assert.equal(bites()[0].id, victim.id);
+  victim.send({ t: "dance" });
+  await sleep(100);
+  const dancing = (b) => ana.log.findLast((m) => m.t === "dance" && m.id === b.id).on;
+  assert.deepEqual([dancing(victim), dancing(third)], [false, true], "a mordida deveria encerrar só a dança da vítima");
   const { x: stuckX, y: stuckY } = victim;
   const away = stuckX < 320 ? 1 : -1;
   victim.go(away, 0); victim.send({ t: "bite" });

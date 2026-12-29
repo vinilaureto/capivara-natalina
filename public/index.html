@@ -37,7 +37,7 @@
           <button id="enter">Jogar</button>
         </div>
         <p class="error" id="error" role="alert"></p>
-        <p class="hint">Ande com as setas ou WASD. No celular, arraste o dedo na tela.<br>Chegue perto de outra capivara e morda para ela parar por um instante<span class="keys"> (tecla M)</span>.<br><span class="keys">Aperte Enter para falar com as outras capivaras.</span></p>
+        <p class="hint">Ande com as setas ou WASD. No celular, arraste o dedo na tela.<br>Chegue perto de outra capivara e morda para ela parar por um instante<span class="keys"> (tecla M)</span>.<br><span class="keys">Aperte Enter para falar com as outras capivaras e Espaço para dançar.</span></p>
       </form>
     </div>
 
@@ -52,6 +52,9 @@
           <span class="go"><span class="keys"><kbd>M</kbd> para morder</span><span class="touch">Morder</span></span>
           <span class="wait"><span class="long">Morde de novo em </span><b id="biteWait"></b><span class="long">s</span></span>
         </button>
+        <button class="talk" id="dance" type="button" hidden>
+          <span class="keys"><kbd>Espaço</kbd> para dançar</span><span class="touch">Toque para dançar</span>
+        </button>
         <button class="talk" id="talk" type="button" hidden>
           <span class="keys">Aperte <kbd>Enter</kbd> para falar</span><span class="touch">Toque para falar</span>
         </button>
@@ -65,7 +68,7 @@
       <input type="file" id="photoFile" accept="image/*" aria-label="Escolher foto do computador" hidden>
       <div class="row">
         <button id="photoPick" type="button"></button>
-        <button class="plain" id="photoRemove" type="button">Tirar foto</button>
+        <button class="plain" id="photoRemove" type="button">Remover</button>
         <button class="plain" id="photoClose" type="button">Fechar</button>
       </div>
     </dialog>

@@ -3,13 +3,13 @@ import {
   BITE_WAIT_MS, STUN_MS, SAFE_MS, SNOWMAN,
 } from "./shared.js";
 import {
-  CAPY, capyFor, COLA, drinkFor, CRAB, CRAB_LEFT, GODVARA, drawObstacle, floatHop, drawFrame, drawWindow, drawAircon, drawSea, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
+  CAPY, capyFor, COLA, drinkFor, CRAB, CRAB_LEFT, PAW, danceStep, drawNotes, GODVARA, drawObstacle, floatHop, drawFrame, drawWindow, drawAircon, drawSea, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
   JAW_TOP, JAW_BOTTOM, STAR,
 } from "./art.js";
 
 const $ = (id) => document.getElementById(id);
 const game = $("game"), view = $("view"), joinForm = $("join"), nameInput = $("name");
-const chat = $("chat"), sayInput = $("say"), talk = $("talk"), biteButton = $("bite");
+const chat = $("chat"), sayInput = $("say"), talk = $("talk"), biteButton = $("bite"), danceButton = $("dance");
 const photoBox = $("photo"), photoFile = $("photoFile");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -68,8 +68,7 @@ function connect() {
 
 function resetWorld() {
   closeChat();
-  talk.hidden = true;
-  biteButton.hidden = true;
+  talk.hidden = danceButton.hidden = biteButton.hidden = true;
   hideGod();
   photoBox.close();
   showNotice("");
@@ -94,9 +93,8 @@ function receive(m) {
       seq = 0; sentX = 0; sentY = 0;
       history = [{ seq: 0, dx: 0, dy: 0, ticks: 0 }];
       joinForm.hidden = true;
-      talk.hidden = false;
+      talk.hidden = danceButton.hidden = biteButton.hidden = false;
       biteReady = performance.now() + (m.bite ?? 0);
-      biteButton.hidden = false;
       nameInput.blur();
       hideToast();
       showNotice(m.notice);
@@ -119,6 +117,11 @@ function receive(m) {
         const who = m.by === myId ? "Você pegou" : `${players.get(m.by)?.name ?? "Alguém"} pegou`;
         toast(`${who} o drink de ouro!`, 3500);
       }
+      break;
+    }
+    case "dance": {
+      const p = players.get(m.id);
+      if (p) p.dance = m.on;
       break;
     }
     case "pinch": {
@@ -164,6 +167,7 @@ function bitten({ by, id, room, snow }) {
     biter.aim = d > 1 ? [dx / d, dy / d] : LUNGE[biter.dir];
   }
   if (victim) {
+    victim.dance = false;
     victim.stun = now + STUN_MS;
     victim.safe = victim.stun + SAFE_MS;
   }
@@ -281,6 +285,11 @@ addEventListener("keydown", (e) => {
     e.preventDefault();
     return openChat();
   }
+  // Em cima de um botão, o espaço continua apertando o botão.
+  if (e.code === "Space" && !e.repeat && myId !== null && !e.target.closest?.("button, input")) {
+    e.preventDefault();
+    return toggleDance();
+  }
   if (!joinForm.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key.toLowerCase() === "m") {
     e.preventDefault();
@@ -373,6 +382,9 @@ function direction() {
   return dx && dy ? [dx * Math.SQRT1_2, dy * Math.SQRT1_2] : [dx, dy];
 }
 
+/** Dança até andar ou apertar de novo; todos veem. */
+const toggleDance = () => send({ t: "dance" });
+
 /** Só avisa o servidor quando a direção muda. */
 function sendDirection() {
   if (myId === null) return;
@@ -381,6 +393,7 @@ function sendDirection() {
   sentX = dx; sentY = dy;
   history.push({ seq: ++seq, dx, dy, ticks: 0 });
   send({ t: "in", s: seq, dx, dy });
+  if (dx || dy) players.get(myId).dance = false; // para na hora, sem esperar o servidor
   if (dx || dy) me.dir = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0);
 }
 
@@ -445,16 +458,44 @@ const CHOMP_MS = 420; // duração da animação dos dentes
 const LUNGE = [[0, 1], [-1, 0], [1, 0], [0, -1]]; // na ordem de `dir`
 
 /** Parada na cadeira do home office: senta de frente para o computador. */
-const working = (p) => p.room === HOUSE && !p.moving && Math.abs(p.x - CHAIR.x) < 11 && Math.abs(p.y - CHAIR.y) < 9 && !stunned(p);
+const working = (p) => !p.dance && p.room === HOUSE && !p.moving && Math.abs(p.x - CHAIR.x) < 11 && Math.abs(p.y - CHAIR.y) < 9 && !stunned(p);
 /** Parada na boia de flamingo: sobe nela e balança com o mar. */
 const riding = (p) => !p.moving && !stuck(p) && !stunned(p) && onFloat(p);
 /** Sentada ou na boia, a capivara fica mais alta: o nome sobe junto. */
 const nameY = (p) => (working(p) ? CHAIR.y - 45 : riding(p) ? FLOAT.y - 44 : p.y - 37);
 
+/** Batida da música, contada pelos passos do servidor: todo mundo dança no mesmo ritmo. */
+const beat = () => Math.floor((performance.now() - (clock ?? 0)) / TICK_MS / (calm.matches ? 20 : 5));
+
+/** Dançando em qualquer lugar: no chão, na água, na boia ou na cadeira. */
+function drawDancer(p, time) {
+  const [dir, step, ox, oy, paws] = danceStep(beat());
+  const float = riding(p), water = !float && p.room !== HOUSE && inSea(p.x, p.y);
+  const hop = calm.matches ? 0 : oy, sink = float ? 5 : water ? 8 : 0;
+  const x = (float ? FLOAT.x - 1 : Math.round(p.x)) + (float ? Math.round(ox / 3) : ox) - CAPY.footX;
+  const y = (float ? FLOAT.y - 5 - floatHop(calm.matches ? 0 : time) : Math.round(p.y) + 2) + (float ? Math.round(hop / 2) : hop) - CAPY.footY;
+  if (!float && !water) shadow(p.x + ox, p.y, 12 + hop / 2, 4);
+  if (paws & 1) lg.drawImage(PAW, x + 4, y + 13 + (water ? sink : 0));
+  if (paws & 2) lg.drawImage(PAW, x + 29, y + 13 + (water ? sink : 0));
+  const h = water ? CAPY.footY - sink + 2 : CAPY.h;
+  lg.drawImage(p.art[dir][step], 0, 0, CAPY.w, h, x, y + (water ? sink : 0), CAPY.w, h);
+  if (water) {
+    lg.fillStyle = "#e6fbfb";
+    lg.fillRect(Math.round(p.x) - 14, Math.round(p.y) + 1, 28, 1);
+    lg.fillRect(Math.round(p.x) - 9, Math.round(p.y) + 3, 18, 1);
+  }
+  if (!calm.matches) drawNotes(lg, x + CAPY.footX - ox, y - hop, time + p.id * 0.3);
+}
+
 function drawPlayer(p, time, now) {
   const dizzy = stunned(p, now);
   // Protegida: fica um pouco transparente, para ninguém achar que a mordida falhou.
   if (!dizzy && now < p.safe) lg.globalAlpha = 0.85;
+  if (p.dance && !dizzy && !stuck(p)) {
+    drawDancer(p, time);
+    lg.globalAlpha = 1;
+    return;
+  }
   if (working(p)) {
     const typing = !calm.matches && Math.floor(time * 5) % 4 === 0 ? 1 : 0;
     lg.drawImage(p.art[1][0], CHAIR.x - CAPY.footX, CHAIR.y - 7 - CAPY.footY + typing);
@@ -717,12 +758,20 @@ function frame(now) {
   vg.imageSmoothingEnabled = false;
   vg.drawImage(low, 0, 0, view.width, view.height);
 
-  if (inside) drawPhotos();
+  if (inside) {
+    drawPhotos();
+    // A calopsita fica na frente da moldura, e as fotos acabaram de cobri-la.
+    vg.imageSmoothingEnabled = false;
+    vg.save();
+    vg.scale(scale, scale);
+    drawObstacle(vg, bird, calmTime);
+    vg.restore();
+  }
 
   const size = Math.max(11, Math.min(17, 11 * cssScale));
   for (const p of here) if (p.id !== myId) label(p.name, p.x, nameY(p), "#ffffff", size);
   for (const p of here) {
-    if (stuck(p)) label(`${Math.max(1, Math.ceil((p.stuck - now) / 1000))}s`, p.x, p.y + 17, "#ff8a7a", size * 1.2);
+    if (stuck(p)) label(`${Math.max(1, Math.ceil((p.stuck - now) / 1000))}s`, p.x, Math.min(p.y + 17, WORLD.h - 3), "#ff8a7a", size * 1.2);
   }
   if (!inside) insideNames([...players.values()].filter((p) => p.room === HOUSE), size);
   const mine = players.get(myId);
@@ -834,6 +883,10 @@ sayInput.addEventListener("keydown", (e) => {
 // Clicou fora: volta a andar, e o rascunho espera o próximo Enter.
 sayInput.addEventListener("blur", () => { chat.hidden = true; });
 talk.addEventListener("click", openChat);
+danceButton.addEventListener("click", () => {
+  danceButton.blur(); // senão o espaço apertaria o botão de novo
+  toggleDance();
+});
 
 let openFrame = -1;
 function openPhoto(frame) {
@@ -847,7 +900,7 @@ function fillPhotoBox() {
   const p = photos.get(openFrame);
   $("photoTitle").textContent = p ? `Foto de ${p.by}` : "Moldura vazia";
   $("photoText").textContent = p
-    ? "Qualquer pessoa na casinha pode trocar ou tirar esta foto."
+    ? "Qualquer pessoa na casinha pode trocar ou remover esta foto."
     : "Todo mundo que entrar na casinha vê a foto que você puser aqui, e pode trocar.";
   $("photoImg").hidden = !p;
   if (p) { $("photoImg").src = p.img.src; $("photoImg").alt = `Foto de ${p.by}`; }
