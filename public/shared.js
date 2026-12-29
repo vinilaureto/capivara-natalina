@@ -18,7 +18,18 @@ export const GOLD_POINTS = 10;
 // É surpresa: o jogo não avisa antes.
 export const CRAB_MS = 10_000;
 export const STUCK_MS = 20_000;
-export const BITE_POINTS = 1;
+export const CRAB_POINTS = 1;
+
+// Mordida entre capivaras.
+export const BITE_R = 30; // folga para o atraso com que cada um vê os outros
+export const BITE_WAIT_MS = 15_000; // recarga de quem morde, acertando ou não
+export const STUN_MS = 1200; // tempo que a capivara mordida fica parada
+export const SAFE_MS = 6000; // proteção depois de se soltar
+export const JOIN_SAFE_MS = 5000; // proteção de quem acabou de entrar
+
+// Surpresa: morder o boneco de neve às vezes solta um panetone.
+export const SNOW_CHANCE = 0.1;
+export const SNOW_WAIT_MS = 30 * 60_000; // depois de soltar um, descansa para a sala toda
 
 export const NAME_MAX = 14;
 export const CHAT_MAX = 80;
@@ -55,6 +66,9 @@ export const OBSTACLES = [
   // banquinhos em volta da mesa do guarda-sol
   seat(284, 208, 0), seat(356, 208, 1), seat(301, 229, 2), seat(339, 229, 3),
 ];
+
+// Pode não existir em outro tema; sem ele, só não há surpresa.
+export const SNOWMAN = OBSTACLES.find((o) => o.type === "snowman");
 
 // Quarto dentro da casinha. É o mesmo em todos os temas: nada de enfeite de época.
 // Apertado de propósito, para ser mais difícil pegar os itens. Usa as mesmas

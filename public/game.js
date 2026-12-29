@@ -1,13 +1,15 @@
 import {
   WORLD, TICK, OBSTACLES, HOUSE_OBSTACLES, OUTSIDE, HOUSE, FRAMES, FRAME_EDGE, CABIN, CHAIR, FLOAT, inSea, onFloat, step, cleanName, cleanChat, NAME_MAX, CHAT_MAX,
+  BITE_WAIT_MS, STUN_MS, SAFE_MS, SNOWMAN,
 } from "./shared.js";
 import {
   CAPY, capyFor, COLA, drinkFor, CRAB, CRAB_LEFT, GODVARA, drawObstacle, floatHop, drawFrame, drawWindow, drawAircon, drawSea, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
+  JAW_TOP, JAW_BOTTOM, STAR,
 } from "./art.js";
 
 const $ = (id) => document.getElementById(id);
 const game = $("game"), view = $("view"), joinForm = $("join"), nameInput = $("name");
-const chat = $("chat"), sayInput = $("say"), talk = $("talk");
+const chat = $("chat"), sayInput = $("say"), talk = $("talk"), biteButton = $("bite");
 const photoBox = $("photo"), photoFile = $("photoFile");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -19,10 +21,12 @@ const INK = "#1a1420";
 
 let ws = null, wanted = null, retry = 0, retryTimer = 0;
 let myId = null;
-const players = new Map(); // id -> { name, art, x, y, room, dir, moving, snaps }
+const players = new Map(); // id -> { name, art, x, y, room, dir, moving, snaps, stuck, stun, safe, lunge, aim }
 const items = new Map(); // id -> { x, y, room, gold, born }
 const photos = new Map(); // moldura -> { v, by, img }
 let popups = [];
+let chomps = []; // mordidas em cena: { room, x, y, hit, born }
+let biteReady = 0; // quando a mordida recarrega
 
 // Previsão local: posição já simulada e comandos que o servidor ainda não confirmou.
 const me = { x: 0, y: 0, px: 0, py: 0, ex: 0, ey: 0, dir: 0, room: OUTSIDE };
@@ -65,6 +69,7 @@ function connect() {
 function resetWorld() {
   closeChat();
   talk.hidden = true;
+  biteButton.hidden = true;
   hideGod();
   photoBox.close();
   showNotice("");
@@ -72,6 +77,7 @@ function resetWorld() {
   players.clear();
   items.clear();
   popups = [];
+  chomps = [];
 }
 
 function receive(m) {
@@ -89,6 +95,8 @@ function receive(m) {
       history = [{ seq: 0, dx: 0, dy: 0, ticks: 0 }];
       joinForm.hidden = true;
       talk.hidden = false;
+      biteReady = performance.now() + (m.bite ?? 0);
+      biteButton.hidden = false;
       nameInput.blur();
       hideToast();
       showNotice(m.notice);
@@ -113,7 +121,7 @@ function receive(m) {
       }
       break;
     }
-    case "bite": {
+    case "pinch": {
       const p = players.get(m.id);
       if (!p) break;
       p.stuck = performance.now() + m.ms;
@@ -132,6 +140,7 @@ function receive(m) {
       if (p) p.say = { text: m.text, until: performance.now() + 3500 + m.text.length * 60 };
       break;
     }
+    case "bite": bitten(m); break;
     case "board": drawBoard(m.rows, m.hidden); break;
     case "notice": showNotice(m.text); break;
     case "photos": setPhotos(m.list); break;
@@ -143,6 +152,33 @@ function receive(m) {
       break;
   }
 }
+
+/** Mostra uma mordida que o servidor confirmou: em alguém, no boneco de neve ou no ar. */
+function bitten({ by, id, room, snow }) {
+  const now = performance.now(), biter = players.get(by), victim = players.get(id);
+  const target = victim ?? (snow ? SNOWMAN : null);
+  if (by === myId) biteReady = now + BITE_WAIT_MS;
+  if (biter) {
+    biter.lunge = now;
+    const dx = target ? target.x - biter.x : 0, dy = target ? target.y - biter.y : 0, d = Math.hypot(dx, dy);
+    biter.aim = d > 1 ? [dx / d, dy / d] : LUNGE[biter.dir];
+  }
+  if (victim) {
+    victim.stun = now + STUN_MS;
+    victim.safe = victim.stun + SAFE_MS;
+  }
+  const at = target ?? (biter && { x: biter.x + biter.aim[0] * 20, y: biter.y + biter.aim[1] * 14 });
+  if (at) {
+    chomps.push({ room, x: at.x, y: at.y - 16, hit: !!target, born: now });
+    popups.push({
+      room, x: at.x, y: at.y - 48, text: victim ? "Nhac!" : snow ? "Brrr!" : "Errou!",
+      mine: target && by === myId, bite: true, born: now + CLOSE_MS,
+    });
+  }
+  if (id === myId) toast(`${biter?.name ?? "Alguém"} mordeu você!`, 2000);
+}
+
+const stunned = (p, now = performance.now()) => now < (p?.stun ?? 0);
 
 function setPhotos(list) {
   const old = new Map(photos);
@@ -159,10 +195,17 @@ function setPhotos(list) {
 }
 
 function setPlayers(list) {
+  const now = performance.now();
   const ids = new Set(list.map((p) => p.id));
   for (const id of players.keys()) if (!ids.has(id)) players.delete(id);
   for (const p of list) {
-    if (!players.has(p.id)) players.set(p.id, { ...p, art: capyFor(p.name), moving: false, snaps: [], phase: 0, stuck: p.stuck ? performance.now() + p.stuck : 0 });
+    if (!players.has(p.id)) {
+      players.set(p.id, {
+        ...p, art: capyFor(p.name), moving: false, snaps: [], phase: 0,
+        stun: now + (p.stun ?? 0), safe: now + (p.safe ?? 0), lunge: -1e9,
+        stuck: p.stuck ? now + p.stuck : 0,
+      });
+    }
   }
 }
 
@@ -184,14 +227,14 @@ function snapshot(m) {
 /** Parte da posição oficial e refaz os comandos que o servidor ainda não processou. */
 function reconcile(x, y, room, ackSeq, ackTicks) {
   while (history.length > 1 && history[0].seq < ackSeq) history.shift();
-  const fixed = { x, y, room };
+  const fixed = { x, y, room }, stuck = stunned(players.get(myId));
   for (const h of history) {
     let n = h.ticks;
     if (h.seq === ackSeq) {
       n -= ackTicks;
       if (n < 0) { h.ticks = ackTicks; n = 0; }
     }
-    if (h.dx || h.dy) for (let i = 0; i < n; i++) step(fixed, h.dx, h.dy);
+    if (!stuck && (h.dx || h.dy)) for (let i = 0; i < n; i++) step(fixed, h.dx, h.dy);
   }
   if (fixed.room !== me.room) {
     Object.assign(me, fixed);
@@ -220,6 +263,17 @@ const KEYS = {
 const held = new Set();
 let drag = null;
 
+/** Só evita pedidos à toa: quem decide se a mordida vale é o servidor. */
+function bite() {
+  const now = performance.now();
+  if (myId !== null && now >= biteReady && !stunned(players.get(myId), now)) send({ t: "bite" });
+}
+// pointerdown, e não click: com um dedo no direcional, o segundo toque não gera click.
+biteButton.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  if (!e.button) bite();
+});
+
 addEventListener("keydown", (e) => {
   if (photoBox.open) return;
   if (!chat.hidden) return; // digitando: as letras não movem a capivara
@@ -227,7 +281,13 @@ addEventListener("keydown", (e) => {
     e.preventDefault();
     return openChat();
   }
-  if (!KEYS[e.code] || !joinForm.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!joinForm.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key.toLowerCase() === "m") {
+    e.preventDefault();
+    if (!e.repeat) bite();
+    return;
+  }
+  if (!KEYS[e.code]) return;
   e.preventDefault();
   held.add(e.code);
 });
@@ -330,7 +390,7 @@ function localTick() {
   const h = history[history.length - 1];
   h.ticks++;
   const { room } = me;
-  step(me, h.dx, h.dy);
+  if (!stunned(players.get(myId))) step(me, h.dx, h.dy);
   if (me.room !== room) arrive();
 }
 
@@ -380,28 +440,47 @@ function shadow(x, y, rx, ry) {
   }
 }
 
+const CLOSE_MS = 110; // tempo até os dentes se encontrarem
+const CHOMP_MS = 420; // duração da animação dos dentes
+const LUNGE = [[0, 1], [-1, 0], [1, 0], [0, -1]]; // na ordem de `dir`
+
 /** Parada na cadeira do home office: senta de frente para o computador. */
-const working = (p) => p.room === HOUSE && !p.moving && Math.abs(p.x - CHAIR.x) < 11 && Math.abs(p.y - CHAIR.y) < 9;
+const working = (p) => p.room === HOUSE && !p.moving && Math.abs(p.x - CHAIR.x) < 11 && Math.abs(p.y - CHAIR.y) < 9 && !stunned(p);
 /** Parada na boia de flamingo: sobe nela e balança com o mar. */
-const riding = (p) => !p.moving && !stuck(p) && onFloat(p);
+const riding = (p) => !p.moving && !stuck(p) && !stunned(p) && onFloat(p);
 /** Sentada ou na boia, a capivara fica mais alta: o nome sobe junto. */
 const nameY = (p) => (working(p) ? CHAIR.y - 45 : riding(p) ? FLOAT.y - 44 : p.y - 37);
 
-function drawPlayer(p, time) {
+function drawPlayer(p, time, now) {
+  const dizzy = stunned(p, now);
+  // Protegida: fica um pouco transparente, para ninguém achar que a mordida falhou.
+  if (!dizzy && now < p.safe) lg.globalAlpha = 0.85;
   if (working(p)) {
     const typing = !calm.matches && Math.floor(time * 5) % 4 === 0 ? 1 : 0;
     lg.drawImage(p.art[1][0], CHAIR.x - CAPY.footX, CHAIR.y - 7 - CAPY.footY + typing);
+    lg.globalAlpha = 1;
     return;
   }
   const frame = p.moving ? [1, 0, 2, 0][Math.floor((time + p.id * 0.37) * 9) % 4] : 0;
   if (riding(p)) {
     lg.drawImage(p.art[0][0], FLOAT.x - 1 - CAPY.footX, FLOAT.y - 5 - CAPY.footY - floatHop(calm.matches ? 0 : time));
+    lg.globalAlpha = 1;
     return;
   }
+  let x = Math.round(p.x), y = Math.round(p.y);
+  const jump = (now - p.lunge) / 220;
+  if (jump < 1) {
+    const reach = Math.round(Math.sin(jump * Math.PI) * 7);
+    x += Math.round(p.aim[0] * reach); y += Math.round(p.aim[1] * reach);
+  }
+  if (dizzy && !calm.matches) x += Math.floor(now / 40) % 2 ? 1 : -1;
   if (p.room !== HOUSE && inSea(p.x, p.y)) {
     // nadando: o corpo afunda um pouco e a água cobre as patas
-    const x = Math.round(p.x) - CAPY.footX, sink = 8, h = CAPY.footY - sink;
-    lg.drawImage(p.art[p.dir][frame], 0, 0, CAPY.w, h, x, Math.round(p.y) - h + 2, CAPY.w, h);
+    const sink = 8, h = CAPY.footY - sink;
+    if (dizzy) drawStars(p, now, false, sink);
+    lg.drawImage(p.art[p.dir][frame], 0, 0, CAPY.w, h, x - CAPY.footX, y - h + 2, CAPY.w, h);
+    lg.globalAlpha = 1;
+    if (dizzy) drawStars(p, now, true, sink);
     const w = 13 + (calm.matches ? 0 : Math.round(Math.sin(time * 3 + p.id) * 1.5));
     lg.fillStyle = "#e6fbfb";
     lg.fillRect(Math.round(p.x) - w, Math.round(p.y) + 1, w * 2, 1);
@@ -414,7 +493,41 @@ function drawPlayer(p, time) {
     return;
   }
   shadow(p.x, p.y, 12, 4);
-  lg.drawImage(p.art[p.dir][frame], Math.round(p.x) - CAPY.footX, Math.round(p.y) - CAPY.footY + 2);
+  if (dizzy) drawStars(p, now, false);
+  // Amassa quando os dentes fecham e volta ao normal, com os pés no lugar.
+  const hit = dizzy ? (now - (p.stun - STUN_MS) - CLOSE_MS) / 160 : 1;
+  const squash = hit > 0 && hit < 1 && !calm.matches ? Math.round(Math.sin(hit * Math.PI) * 6) : 0;
+  lg.drawImage(p.art[p.dir][frame],
+    x - CAPY.footX - squash / 2, y - CAPY.footY + 2 + squash, CAPY.w + squash, CAPY.h - squash);
+  lg.globalAlpha = 1;
+  if (dizzy) drawStars(p, now, true);
+}
+
+/** Estrelas de tontura girando em volta do chapéu: metade passa por trás dele. */
+function drawStars(p, now, front, sink = 0) {
+  for (let i = 0; i < 3; i++) {
+    const t = (calm.matches ? 0.5 : now / 170) + i * 2.09;
+    if (Math.sin(t) >= 0 !== front) continue;
+    lg.drawImage(STAR, Math.round(p.x + Math.cos(t) * 15) - 4, Math.round(p.y + sink - 27 + Math.sin(t) * 5) - 4);
+  }
+}
+
+/** Dentes que se fecham sobre a vítima, com respingos na batida. */
+function drawChomp(c, now) {
+  const age = now - c.born, after = age - CLOSE_MS;
+  const gap = after < 0 ? Math.round(13 * (1 - (age / CLOSE_MS) ** 2)) : after < 130 ? 0 : Math.round((after - 130) / 22);
+  const x = Math.round(c.x) - 15, y = Math.round(c.y);
+  if (c.hit && after >= 0 && !calm.matches) {
+    lg.fillStyle = "#ffffff";
+    for (let i = 0; i < 10; i++) {
+      const a = i * 0.628 + 0.3, d = 14 + Math.sqrt(after) * (i % 2 ? 1 : 0.7), s = after < 180 ? 3 : 2;
+      lg.fillRect(Math.round(c.x + Math.cos(a) * d * 1.2), Math.round(c.y + Math.sin(a) * d * 0.8 + after * after / 9000), s, s);
+    }
+  }
+  lg.globalAlpha = Math.min(1, (CHOMP_MS - age) / 120);
+  lg.drawImage(JAW_TOP, x, y - 12 - gap);
+  lg.drawImage(JAW_BOTTOM, x, y - 1 + gap);
+  lg.globalAlpha = 1;
 }
 
 function drawItem(it, now) {
@@ -434,9 +547,9 @@ function drawItem(it, now) {
   }
 }
 
-function label(text, x, y, color, sizeCss) {
+function label(text, x, y, color, sizeCss, font = '"Trebuchet MS"') {
   const px = Math.round((sizeCss * scale) / cssScale);
-  vg.font = `700 ${px}px "Trebuchet MS", system-ui, sans-serif`;
+  vg.font = `700 ${px}px ${font}, system-ui, sans-serif`;
   vg.textAlign = "center";
   vg.textBaseline = "alphabetic";
   vg.lineJoin = "round";
@@ -562,8 +675,9 @@ function frame(now) {
       p.y = me.py + (me.y - me.py) * k + me.ey;
       p.dir = me.dir;
       p.room = me.room;
-      p.moving = !!(sentX || sentY);
+      p.moving = !!(sentX || sentY) && !stunned(p, now);
     }
+    drawBite(now);
   }
 
   const calmTime = calm.matches ? 0 : time; // para quem pediu menos movimento
@@ -585,7 +699,7 @@ function frame(now) {
     ...(inside ? HOUSE_OBSTACLES : OBSTACLES).map((o) => ({ y: o.z ?? o.y, draw: () => drawObstacle(lg, o, calmTime) })),
     ...(inside ? FRAMES.map((f, i) => ({ y: 0, draw: () => drawFrame(lg, f, i, photos.has(i)) })) : []),
     ...visible.map((it) => ({ y: it.y, draw: () => drawItem(it, now) })),
-    ...here.map((p) => ({ y: working(p) ? CHAIR.y : riding(p) ? FLOAT.y + 0.1 : p.y, draw: () => drawPlayer(p, time) })),
+    ...here.map((p) => ({ y: working(p) ? CHAIR.y : riding(p) ? FLOAT.y + 0.1 : p.y, draw: () => drawPlayer(p, time, now) })),
   ].sort((a, b) => a.y - b.y);
   for (const s of scene) s.draw();
 
@@ -597,6 +711,8 @@ function frame(now) {
   (inside ? HOUSE_LIGHTS : LIGHTS).forEach(([x, y, r], i) => glow(x, y, r + (calm.matches ? 0 : Math.sin(time * 3 + i * 2) * 1.5)));
   for (const it of visible) if (it.gold) glow(it.x, it.y - 9, 34);
   lg.globalCompositeOperation = "source-over";
+  chomps = chomps.filter((c) => now - c.born < CHOMP_MS);
+  for (const c of chomps) if (c.room === room) drawChomp(c, now);
 
   vg.imageSmoothingEnabled = false;
   vg.drawImage(low, 0, 0, view.width, view.height);
@@ -627,10 +743,13 @@ function frame(now) {
 
   popups = popups.filter((p) => now - p.born < 1000);
   for (const p of popups) {
-    if (p.room !== room) continue;
+    if (p.room !== room || now < p.born) continue;
     const t = (now - p.born) / 1000;
     vg.globalAlpha = Math.min(1, 2.5 * (1 - t));
-    label(p.text, p.x, p.y - t * 22, p.color ?? (p.gold || p.mine ? "#ffd84d" : "#ffffff"), size * (p.gold ? 2 : 1.4));
+    if (p.bite) {
+      const pop = calm.matches ? 1 : 1 + Math.max(0, 1 - t * 7) * 0.5; // chega grande e assenta
+      label(p.text, p.x, p.y - t * 8, p.mine ? "#ffd84d" : "#ffffff", size * 1.6 * pop, '"Pixelify Sans"');
+    } else label(p.text, p.x, p.y - t * 22, p.color ?? (p.gold || p.mine ? "#ffd84d" : "#ffffff"), size * (p.gold ? 2 : 1.4));
     vg.globalAlpha = 1;
   }
   requestAnimationFrame(frame);
@@ -656,6 +775,14 @@ function drawBoard(rows, hidden = false) {
     li.append(el("span", "pos", i + 1), who, el("span", "pts", r.score));
     return li;
   }));
+}
+
+/** Atualiza a contagem e a barra de recarga do botão de morder. */
+function drawBite(now) {
+  const left = Math.max(0, biteReady - now), text = String(Math.ceil(left / 1000));
+  if ($("biteWait").textContent !== text) $("biteWait").textContent = text;
+  biteButton.classList.toggle("waiting", left > 0);
+  biteButton.style.setProperty("--full", `${Math.round(100 - (left / BITE_WAIT_MS) * 100)}%`);
 }
 
 let toastTimer = 0;
@@ -795,6 +922,7 @@ sayInput.maxLength = CHAT_MAX;
 nameInput.value = store.get("capivara:nome") ?? "";
 $("prize").getContext("2d").drawImage(COLA, 0, 0);
 $("prizeGold").getContext("2d").drawImage(drinkFor(0), 0, 0);
+for (const [art, y] of [[JAW_TOP, 0], [JAW_BOTTOM, 15]]) $("biteArt").getContext("2d").drawImage(art, 0, y);
 $("godArt").getContext("2d").drawImage(GODVARA, 0, 0);
 if (matchMedia("(pointer: fine)").matches) nameInput.focus();
 

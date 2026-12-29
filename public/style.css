@@ -169,6 +169,25 @@ kbd { font: inherit; font-weight: 700; padding: 1px 7px; color: #2b1a18; backgro
 .touch { display: none; }
 @media (pointer: coarse) { .touch { display: inline; } .keys { display: none; } }
 
+.actions { flex: none; display: flex; flex-direction: column; }
+
+/* Mordida. --full: quanto já recarregou, de 0% a 100% */
+.bite {
+  flex: none; height: auto; min-height: 44px; margin: 8px 6px 0 0; padding: 6px 8px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font: inherit; color: var(--cream); background: var(--pine-light); box-shadow: none;
+}
+.bite:hover { background: #35695a; }
+.bite:active { box-shadow: none; }
+.bite canvas { width: 30px; height: 30px; image-rendering: pixelated; }
+.bite .wait, .bite.waiting .go, .bite.waiting canvas { display: none; }
+.bite.waiting .wait { display: inline; }
+.bite.waiting {
+  cursor: default; color: var(--muted);
+  background: linear-gradient(to right, var(--gold) var(--full), var(--night) 0) bottom / 100% 5px no-repeat, var(--pine);
+}
+.bite b { font-variant-numeric: tabular-nums; color: var(--cream); }
+
 .chat { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(460px, 100% - 20px); }
 .chat input { width: 100%; border: 3px solid #2b1a18; }
 
@@ -183,11 +202,20 @@ kbd { font: inherit; font-weight: 700; padding: 1px 7px; color: #2b1a18; backgro
   .god .box { padding: 6px 12px 8px; }
   .god strong { font-size: 18px; }
   .god p { font-size: 15px; line-height: 1.25; }
+  /* Morder e falar dividem a mesma linha */
+  .actions { flex-direction: row; gap: 8px; margin: 8px 6px 4px 0; }
+  .actions button { flex: 1; margin: 0; }
+  .bite canvas, .bite .long:first-child { display: none; }
   .notice p { font-size: 16px; }
   .board { height: auto; min-height: 0; max-height: 38dvh; }
   /* No celular o mapa é baixo: a entrada ocupa a própria altura */
   .stage:has(.join:not([hidden])) { aspect-ratio: auto; min-height: 56dvw; padding: 12px 0; overflow: hidden; }
   .stage:has(.join:not([hidden])) #view { object-fit: cover; }
+}
+
+/* Celular deitado: o placar fica fora da tela, então o botão flutua no canto do mapa */
+@media (max-width: 860px) and (max-height: 500px) {
+  .bite { position: fixed; z-index: 1; right: 20px; bottom: calc(20px + var(--notice, 0px)); width: 96px; }
 }
 
 @media (prefers-reduced-motion: reduce) { .toast, .god { transition: none; } }

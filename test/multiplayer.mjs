@@ -6,7 +6,9 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { cleanName, freeSpot, step, OBSTACLES, HOUSE_OBSTACLES, HOUSE, OUTSIDE, HOUSE_SPAWN_MS, PLAYER_R, inSea, onFloat, FLOAT } from "../public/shared.js";
+import {
+  cleanName, freeSpot, step, BITE_WAIT_MS, OBSTACLES, SNOWMAN, HOUSE_OBSTACLES, HOUSE, OUTSIDE, HOUSE_SPAWN_MS, PLAYER_R, inSea, onFloat, FLOAT,
+} from "../public/shared.js";
 
 const PORT = 8799;
 const ADMIN = "senha-só-do-teste";
@@ -17,7 +19,7 @@ let server;
 // Nas partidas comuns o caranguejo fica fora: as capivaras de mentira param no mar sem querer.
 async function boot(gold, crab = 3_600_000, stuck = 20_000) {
   server = spawn("node_modules/.bin/wrangler",
-    ["dev", "--port", PORT, "--persist-to", state, "--var", `GOLD_CHANCE:${gold}`, "--var", `ADMIN_SENHA:${ADMIN}`, "--var", `CRAB_MS:${crab}`, "--var", `STUCK_MS:${stuck}`, "--show-interactive-dev-session=false", "--inspector-port", "0"],
+    ["dev", "--port", PORT, "--persist-to", state, "--var", `GOLD_CHANCE:${gold}`, "--var", "SNOW_CHANCE:1", "--var", `ADMIN_SENHA:${ADMIN}`, "--var", `CRAB_MS:${crab}`, "--var", `STUCK_MS:${stuck}`, "--show-interactive-dev-session=false", "--inspector-port", "0"],
     { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
   let output = "";
   server.stdout.on("data", (d) => { output += d; });
@@ -87,7 +89,7 @@ class Bot {
   async walkTo(it, arrived = () => !this.items.has(it.id)) {
     const end = Date.now() + 25000;
     while (!arrived()) {
-      assert(Date.now() < end, "não alcançou o item");
+      assert(Date.now() < end, "não alcançou o alvo");
       const { x, y } = this;
       // Entrou na casinha sem querer: sai pelo capacho antes de continuar.
       if (this.room === HOUSE && it.room !== HOUSE) this.go(Math.abs(320 - x) > 10 ? 320 - x : 0, 304 - y + 1);
@@ -253,6 +255,50 @@ try {
   assert.deepEqual(wins.map((w) => w.by), bia.log.filter((m) => m.t === "got" && m.id === target.id).map((w) => w.by));
   ok("disputa: só uma leva, e as duas veem a mesma vencedora");
 
+  const near = (a, b) => a.walkTo(b, () => Math.hypot(a.x - b.x, a.y - b.y) < 12);
+  const leo = new Bot("Leo");
+  await leo.wait("welcome");
+  await Promise.all([near(bia, ana), near(leo, ana), sleep(5300)]); // espera a proteção de quem entrou
+  const bites = () => ana.log.filter((m) => m.t === "bite");
+  const scores = () => ana.board.map((r) => r.score).reduce((a, b) => a + b);
+  const collected = () => ana.log.filter((m) => m.t === "got").reduce((a, m) => a + m.pts, 0);
+  const others = scores() - collected();
+  ana.send({ t: "bite" }); ana.send({ t: "bite" });
+  await sleep(200);
+  assert.equal(bites().length, 1, "mordeu sem recarregar");
+  const [victim, third] = bites()[0].id === bia.id ? [bia, leo] : [leo, bia];
+  assert.equal(bites()[0].id, victim.id);
+  const { x: stuckX, y: stuckY } = victim;
+  const away = stuckX < 320 ? 1 : -1;
+  victim.go(away, 0); victim.send({ t: "bite" });
+  await sleep(600);
+  assert.deepEqual([victim.x, victim.y], [stuckX, stuckY], "andou paralisada");
+  assert.equal(bites().length, 1, "mordeu paralisada");
+  await sleep(700);
+  assert.notDeepEqual([victim.x, victim.y], [stuckX, stuckY], "não se soltou");
+  ok("mordida paralisa, solta sozinha e precisa recarregar");
+
+  await near(victim, ana);
+  third.send({ t: "bite" });
+  await sleep(100);
+  assert.equal(bites()[1].id, ana.id, "deveria poupar quem está protegida");
+  third.go(away, 0); // só a protegida fica ao alcance
+  await sleep(700);
+  third.go(0, 0);
+  victim.send({ t: "bite" });
+  await sleep(100);
+  assert.equal(bites()[2].id, null, "mordeu quem estava protegida");
+  victim.send({ t: "bite" });
+  await sleep(100);
+  assert.equal(bites().length, 3, "errar também deveria gastar a recarga");
+  assert.equal(scores() - collected(), others, "mordida mexeu nos pontos");
+  const leoBack = new Bot("Leo");
+  const { bite: left } = await leoBack.wait("welcome");
+  assert(left > 0 && left < BITE_WAIT_MS, "voltar ao jogo zerou a recarga");
+  leoBack.ws.close();
+  ok("proteção, recarga ao errar e pontos intactos");
+  await sleep(1300);
+
   // Pela rede: a sala chega aos outros jogadores no pacote de posição.
   await ana.walkTo({ id: "porta", ...front }, () => ana.room === HOUSE || Math.hypot(ana.x - front.x, ana.y - front.y) < 5);
   for (let i = 0; i < 40 && ana.room !== HOUSE; i++) { ana.go((front.x - ana.x) / 40, -1); await sleep(100); }
@@ -318,6 +364,17 @@ try {
   assert(Math.abs(second - first - HOUSE_SPAWN_MS) < 250, `intervalo no quarto: ${second - first}`);
 
   await ana.follow({ x: 320, y: 292 });
+  // Nina fica nas mesmas coordenadas, só que do lado de fora.
+  const nina = new Bot("Nina");
+  await nina.wait("welcome");
+  await nina.walkTo({ x: ana.x, y: ana.y, room: OUTSIDE }, () => nina.room !== HOUSE && Math.hypot(nina.x - ana.x, nina.y - ana.y) < 12);
+  nina.send({ t: "bite" });
+  await sleep(150);
+  const wallBite = ana.log.findLast((m) => m.t === "bite");
+  assert.equal(wallBite.by, nina.id);
+  assert.notEqual(wallBite.id, ana.id, "mordeu através da parede da casinha");
+  nina.ws.close();
+  ok("mordida não atravessa a parede da casinha");
   for (let i = 0; i < 100 && ana.room === HOUSE; i++) {
     const off = 320 - ana.x;
     ana.go(Math.abs(off) > 10 ? off : 0, Math.abs(off) > 10 ? 0 : 1);
@@ -398,6 +455,31 @@ try {
   assert(back.row("ana").score >= saved + 10 && back.row("ana").gold >= 1);
   ok("item de ouro vale 10, mesmo com o placar oculto");
 
+  // A surpresa só existe nos temas com boneco de neve.
+  if (SNOWMAN) {
+    const dudu = new Bot("Dudu");
+    await dudu.wait("welcome");
+    const toSnow = (b) => b.walkTo(SNOWMAN, () => Math.hypot(b.x - SNOWMAN.x, b.y - SNOWMAN.y) < 24);
+    await toSnow(back);
+    const dropped = () => back.log.filter((m) => m.t === "item" && m.item.y === SNOWMAN.y + 6 && Math.abs(m.item.x - SNOWMAN.x) === 26);
+    back.send({ t: "bite" });
+    await sleep(150);
+    assert.equal(back.log.findLast((m) => m.t === "bite").snow, true);
+    assert.equal(dropped().length, 1, "o boneco não soltou o panetone");
+    assert.equal(dropped()[0].item.gold, false);
+    back.go(0, -1); // sai de perto, para Dudu morder o boneco e não a capivara
+    await sleep(800);
+    back.go(0, 0);
+    await toSnow(dudu);
+    dudu.send({ t: "bite" });
+    await sleep(150);
+    const lastBite = back.log.findLast((m) => m.t === "bite");
+    assert.deepEqual([lastBite.by, lastBite.snow], [dudu.id, true]);
+    assert.equal(dropped().length, 1, "o boneco deveria descansar para a sala toda");
+    dudu.ws.close();
+    ok("boneco de neve solta um panetone comum e descansa");
+  }
+
   back.ws.send("{lixo"); back.ws.send("null"); back.go("x", 1e999);
   await sleep(300);
   assert.equal(back.ws.readyState, WebSocket.OPEN);
@@ -426,10 +508,10 @@ try {
   // Parada na boia de flamingo, está a salvo.
   await swimmer.walkTo(FLOAT, () => Math.hypot(swimmer.x - FLOAT.x, swimmer.y - FLOAT.y) < 8);
   await sleep(4000);
-  assert(!swimmer.log.some((m) => m.t === "bite"), "o caranguejo beliscou em cima da boia");
+  assert(!swimmer.log.some((m) => m.t === "pinch"), "o caranguejo beliscou em cima da boia");
   await swimmer.walkTo({ x: 490, y: 335 }, () => inSea(swimmer.x, swimmer.y) && !onFloat(swimmer));
-  const bite = await swimmer.wait("bite");
-  assert.deepEqual([bite.id, bite.ms, bite.lost], [swimmer.id, 4000, 1]);
+  const pinch = await swimmer.wait("pinch");
+  assert.deepEqual([pinch.id, pinch.ms, pinch.lost], [swimmer.id, 4000, 1]);
   await sleep(200);
   assert.equal(swimmer.row("ana").score, before - 1);
   const { x: sx, y: sy } = swimmer;
@@ -442,7 +524,7 @@ try {
   assert(mine.stuck > 0 && Math.hypot(mine.x - sx, mine.y - sy) < 1, "escapou do caranguejo recarregando a página");
   // Solta e parada na água: é beliscada de novo.
   await escaped.wait("free");
-  await escaped.wait("bite");
+  await escaped.wait("pinch");
   await sleep(200);
   assert.equal(escaped.row("ana").score, before - 2);
   escaped.go(-1, 0);
