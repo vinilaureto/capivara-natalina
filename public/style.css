@@ -163,6 +163,7 @@ h2 { font-size: 24px; font-weight: 700; color: var(--gold); margin-bottom: 6px; 
   flex: none; height: auto; min-height: 44px; margin: 8px 6px 4px 0; padding: 6px 8px;
   font: inherit; color: var(--cream); background: var(--pine-light); box-shadow: none;
 }
+.talk + .talk { margin-top: 0; }
 .talk:hover { background: #35695a; }
 .talk:active { box-shadow: none; }
 kbd { font: inherit; font-weight: 700; padding: 1px 7px; color: #2b1a18; background: var(--cream); box-shadow: 0 2px 0 #b9a988; }

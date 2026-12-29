@@ -188,6 +188,34 @@ export function capyFor(name) {
   return capyCache.get(i);
 }
 
+/** Patinha levantada, para dançar. */
+export const PAW = sprite(7, 11, INK, (g) => {
+  rect(g, 2, 3, 3, 7, FUR);
+  oval(g, 3.5, 2.5, 2.2, 1.8, SNOUT);
+});
+
+// Coreografia: [direção, passo, deslocamento x, y, patas levantadas (1 esquerda, 2 direita, 3 as duas)].
+const sway = [[0, 1, -2, 0, 1], [0, 0, -1, -3, 1], [0, 2, 2, 0, 2], [0, 0, 1, -3, 2]];
+const spin = [[1, 0, 0, -2, 0], [3, 0, 0, 0, 0], [2, 0, 0, -2, 0], [0, 0, 0, 0, 3]];
+const slide = [[2, 1, -1, 0, 0], [2, 2, -3, 0, 0], [2, 1, -5, 0, 0], [2, 2, -3, -1, 0], [1, 1, 1, 0, 0], [1, 2, 3, 0, 0], [1, 1, 5, 0, 0], [1, 2, 3, -1, 0]];
+const jump = [[0, 0, 0, -4, 3], [0, 0, 0, -7, 3], [0, 0, 0, -4, 3], [0, 1, 0, 0, 0]];
+const DANCE = [...sway, ...sway, ...spin, ...spin, ...slide, ...jump, ...jump];
+export const danceStep = (beat) => DANCE[((beat % DANCE.length) + DANCE.length) % DANCE.length];
+
+/** Notinhas subindo em volta de quem dança; x,y é o alto da cabeça. */
+export function drawNotes(g, x, y, time) {
+  ["#ff7fae", "#ffd84d", "#6fd3ff"].forEach((color, i) => {
+    const t = (time * 0.55 + i / 3) % 1, nx = Math.round(x + [-19, 17, -12][i] + Math.sin(t * 6 + i) * 3), ny = Math.round(y + 12 - t * 24);
+    g.globalAlpha = Math.min(1, 2.5 * (1 - t));
+    for (const [grow, c] of [[1, INK], [0, color]]) {
+      rect(g, nx - grow, ny + 5 - grow, 3 + grow * 2, 2 + grow * 2, c);
+      rect(g, nx + 2 - grow, ny - grow, 1 + grow * 2, 6 + grow * 2, c);
+      rect(g, nx + 2 - grow, ny - grow, 4 + grow * 2, 2 + grow * 2, c);
+    }
+  });
+  g.globalAlpha = 1;
+}
+
 /** Godvara, a capivara deus: pelo claro, auréola e asas, sobre uma nuvem. */
 export const GODVARA = sprite(56, 48, "#6b4a1c", (g) => {
   const FUR = "#f4e6c4", LIGHT = "#fffaf0", DARK = "#d3b98f", GOLD = "#f7c531";

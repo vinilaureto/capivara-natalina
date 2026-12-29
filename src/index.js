@@ -15,6 +15,7 @@ const CHAT_GAP_MS = 500; // intervalo mínimo entre falas da mesma capivara
 const SAVE_MS = 2000; // junta as mudanças deste intervalo em uma só gravação no D1
 const SAVE_RETRY_MS = 30_000; // espera para tentar de novo quando o D1 falha
 const SAVE_BATCH = 500;
+const DANCE_GAP_MS = 300; // intervalo mínimo entre começar e parar de dançar
 const PHOTO_GAP_MS = 2000; // intervalo mínimo entre envios de foto da mesma capivara
 const ORIGIN_HEADER = "x-capivara-origem";
 const TICK_MS = TICK * 1000;
@@ -200,13 +201,25 @@ export class Sala extends DurableObject {
       if (p.dx || p.dy) {
         p.dir = Math.abs(p.dx) >= Math.abs(p.dy) ? (p.dx < 0 ? 1 : 2) : (p.dy < 0 ? 3 : 0);
       }
+      if (p.dx || p.dy) this.dance(p, false); // andar encerra a dança
       this.dirty = true;
+    } else if (msg?.t === "dance" && conn.player) {
+      const p = conn.player;
+      if (p.stuck || conn.seen - p.danced < DANCE_GAP_MS) return;
+      p.danced = conn.seen;
+      this.dance(p, !p.dance);
     } else if (msg?.t === "say" && conn.player) {
       const text = cleanChat(msg.text);
       if (!text || conn.seen - conn.player.spoke < CHAT_GAP_MS) return;
       conn.player.spoke = conn.seen;
       this.broadcast({ t: "say", id: conn.player.id, text });
     }
+  }
+
+  dance(p, on) {
+    if (p.dance === on) return;
+    p.dance = on;
+    this.broadcast({ t: "dance", id: p.id, on });
   }
 
   join(ws, conn, msg) {
@@ -236,7 +249,7 @@ export class Sala extends DurableObject {
     const { x, y } = held ? bite : freeSpot();
     conn.player = {
       id: this.nextId++, key, name, device, x, y, room: OUTSIDE,
-      dx: 0, dy: 0, dir: 0, seq: 0, ticks: 0, spoke: 0, hung: 0,
+      dx: 0, dy: 0, dir: 0, seq: 0, ticks: 0, spoke: 0, hung: 0, dance: false, danced: 0,
       wet: 0, stuck: held ? bite.until : 0,
     };
     this.send(ws, {
@@ -478,6 +491,7 @@ export class Sala extends DurableObject {
     if (++p.wet * TICK_MS < this.crabMs) return;
     p.wet = 0;
     p.stuck = Date.now() + this.stuckMs;
+    this.dance(p, false);
     this.bitten.set(p.key, { until: p.stuck, x: p.x, y: p.y });
     const { pontos } = this.sql.exec("SELECT pontos FROM placar WHERE chave = ?", p.key).one();
     const lost = Math.min(pontos, BITE_POINTS);
@@ -521,7 +535,7 @@ export class Sala extends DurableObject {
 
   roster() {
     const now = Date.now();
-    return this.players().map(({ id, name, x, y, dir, room, stuck }) => ({ id, name, x, y, dir, room, stuck: Math.max(0, stuck - now) }));
+    return this.players().map(({ id, name, x, y, dir, room, dance, stuck }) => ({ id, name, x, y, dir, room, dance, stuck: Math.max(0, stuck - now) }));
   }
 
   broadcastBoard() {

@@ -202,6 +202,16 @@ try {
   assert(heard[0].text.startsWith("Feliz Natal! x") && heard[0].text.length === 80);
   ok("chat chega aos outros, com limite de tamanho e de repetição");
 
+  ana.send({ t: "dance" });
+  assert.deepEqual([(await bia.wait("dance")).id, bia.log.find((m) => m.t === "dance").on], [ana.id, true]);
+  const late = new Bot("Tarde");
+  assert.equal((await late.wait("welcome")).players.find((p) => p.name === "Ana").dance, true, "quem chega depois não vê a dança");
+  late.ws.close();
+  ana.go(1, 0); ana.go(0, 0);
+  await sleep(200);
+  assert.equal(bia.log.filter((m) => m.t === "dance").at(-1).on, false, "continuou dançando depois de andar");
+  ok("dança aparece para todos, até para quem chega depois, e andar encerra");
+
   const admin = (pass, path = "/admin/conectados", body, type = "application/json") => fetch(`http://localhost:${PORT}${path}`, {
     method: body ? "POST" : "GET",
     body: body && JSON.stringify(body),
