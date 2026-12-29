@@ -15,7 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let server;
 
 // Nas partidas comuns o caranguejo fica fora: as capivaras de mentira param no mar sem querer.
-async function boot(gold, crab = 3_600_000, stuck = 20_000) {
+async function boot(gold, crab = 3_600_000, stuck = 10_000) {
   server = spawn("node_modules/.bin/wrangler",
     ["dev", "--port", PORT, "--persist-to", state, "--var", `GOLD_CHANCE:${gold}`, "--var", `ADMIN_SENHA:${ADMIN}`, "--var", `CRAB_MS:${crab}`, "--var", `STUCK_MS:${stuck}`, "--show-interactive-dev-session=false", "--inspector-port", "0"],
     { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });

@@ -24,7 +24,7 @@ Na primeira vez, confirme a criação da tabela do banco local. Depois abra <htt
 
 ## Como jogar
 
-Ande com as setas ou WASD; no celular, arraste o dedo. A Coca Zero vale 1 ponto e o drink de ouro, raro, vale 10. O líquido do drink muda de cor. No mar, a capivara nada, mas quem fica 10 segundos seguidos na água leva um beliscão do caranguejo: perde 1 ponto e fica 20 segundos sem andar. Se continuar na água, é beliscado de novo. Quem para na boia de flamingo sobe nela e fica a salvo. A porta da casinha leva a um quarto, onde também cai Coca, com menos frequência, quando há alguém dentro; para sair, desça pelo capacho. Espaço faz a capivara dançar até você andar, no mesmo ritmo de quem estiver dançando. Enter abre o chat: a fala aparece como balão sobre a capivara e não fica salva.
+Ande com as setas ou WASD; no celular, arraste o dedo. A Coca Zero vale 1 ponto e o drink de ouro, raro, vale 10. O líquido do drink muda de cor. No mar, a capivara nada, mas quem fica 5 segundos seguidos na água leva um beliscão do caranguejo: perde 1 ponto e fica 10 segundos sem andar. Se continuar na água, é beliscado de novo. Quem para na boia de flamingo sobe nela e fica a salvo. A porta da casinha leva a um quarto, onde também cai Coca, com menos frequência, quando há alguém dentro; para sair, desça pelo capacho. Espaço faz a capivara dançar até você andar, no mesmo ritmo de quem estiver dançando. Enter abre o chat: a fala aparece como balão sobre a capivara e não fica salva.
 
 O nome identifica a pontuação: quem volta com o mesmo nome continua de onde parou. Não há senha, então um nome que não esteja jogando pode ser usado por qualquer pessoa.
 
