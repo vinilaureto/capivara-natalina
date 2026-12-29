@@ -50,7 +50,6 @@ export const OBSTACLES = [
 // sempre atrás dela, e o lençol na frente).
 const HOUSE_BOUNDS = { x0: 98, x1: 542, y0: 128, y1: 304 };
 const plant = (x, y, soft) => ({ type: "plant", x, y, r: 6, w: 24, h: 36, soft });
-const puff = (x, y, v) => ({ type: "puff", v, x, y, r: 8, w: 24, h: 20 });
 const stool = (x, y) => ({ type: "stool", x, y, r: 5, w: 16, h: 18 });
 export const CHAIR = { x: 146, y: 297 };
 export const HOUSE_OBSTACLES = [
@@ -75,8 +74,9 @@ export const HOUSE_OBSTACLES = [
   { type: "petBed", x: 334, y: 208, rw: 32, rh: 10, w: 38, h: 22 },
   { type: "coffeeTable", x: 262, y: 224, rw: 36, rh: 14, w: 42, h: 32 },
   { type: "armchair", x: 196, y: 208, rw: 32, rh: 16, w: 40, h: 42 },
-  { type: "yarn", x: 230, y: 180, r: 6, w: 20, h: 20, soft: true },
-  puff(206, 268, 0), puff(262, 282, 1),
+  { type: "yarn", x: 230, y: 181, r: 6, w: 26, h: 26, soft: true },
+  { type: "puff", x: 206, y: 268, r: 8, w: 24, h: 20 },
+  { type: "baby", x: 262, y: 281, r: 6, w: 20, h: 22 },
   { type: "fiat", x: 516, y: 297, rw: 36, rh: 9, w: 44, h: 31 },
   plant(150, 256), plant(468, 300, true),
   { type: "aquarium", x: 112, y: 236, rw: 22, rh: 10, w: 26, h: 34 },

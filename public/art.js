@@ -416,24 +416,35 @@ const art = {
     rect(g, 9, 34, 26, 6, "#5f9e87");
     block(g, 3, 20, 9, 21, "#6cab94", 3);
     block(g, 32, 20, 9, 21, "#6cab94", 3);
-    // manta de tricô no braço e almofada
-    rect(g, 32, 20, 9, 14, "#f3c66a");
-    for (let y = 21; y < 33; y += 3) for (let x = 33; x < 40; x += 3) rect(g, x, y, 1, 2, "#d79a3e");
-    for (let x = 32; x < 41; x += 2) rect(g, x, 34, 1, 2, "#f3c66a");
+    // manta de crochê no braço, de quadradinhos com franja, e almofada
+    rect(g, 32, 20, 9, 15, "#fff6e3");
+    for (const [y, c, d] of [[21, "#f3c66a", "#e88d7d"], [28, "#8fb8d6", "#f3c66a"]]) {
+      rect(g, 33, y, 7, 6, c); rect(g, 34, y + 1, 5, 4, "#fff6e3"); rect(g, 35, y + 1, 3, 4, d); rect(g, 36, y + 2, 1, 2, "#fff6e3");
+    }
+    for (let x = 32; x < 41; x += 2) rect(g, x, 35, 1, 2, "#fff6e3");
     block(g, 14, 18, 13, 11, "#e88d7d", 2);
     rect(g, 19, 22, 3, 3, "#fff6e3");
   }),
-  yarn: sprite(24, 24, ROOM_INK, (g) => {
+  // cesto de crochê: novelos, uma agulha só (com gancho) e um quadradinho pela metade
+  yarn: sprite(30, 30, ROOM_INK, (g) => {
     const ball = (x, y, c, d) => {
       oval(g, x, y, 5, 5, c);
       rect(g, x - 3, y - 2, 6, 1, d); rect(g, x - 2, y, 6, 1, d); rect(g, x - 1, y - 4, 1, 7, d);
     };
-    // agulhas de tricô
-    for (let i = 0; i < 8; i++) { rect(g, 5 + i, 1 + i, 1, 1, "#fff0d2"); rect(g, 18 - i, 1 + i, 1, 1, "#fff0d2"); }
-    ball(8, 11, "#e88d7d", "#c46457");
-    ball(16, 11, "#8fb8d6", "#6590b3");
-    block(g, 3, 13, 18, 9, "#c98a52", 2);
-    for (let y = 14; y < 21; y += 2) for (let x = 4 + (y % 4 ? 2 : 0); x < 20; x += 4) rect(g, x, y, 2, 1, "#8a5230");
+    // agulha: cabo grosso no cesto, haste prateada e gancho na ponta
+    for (let i = 0; i < 12; i++) rect(g, 14 + Math.round(i * 0.7), 14 - i, 2, 1, i < 4 ? "#b06bb8" : "#dfe8ee");
+    rect(g, 23, 2, 3, 1, "#dfe8ee"); rect(g, 25, 3, 1, 2, "#dfe8ee");
+    ball(8, 14, "#e88d7d", "#c46457");
+    ball(18, 15, "#8fb8d6", "#6590b3");
+    block(g, 3, 17, 21, 11, "#c98a52", 2);
+    for (let y = 18; y < 27; y += 2) for (let x = 4 + (y % 4 ? 2 : 0); x < 23; x += 4) rect(g, x, y, 2, 1, "#8a5230");
+    // quadradinho de crochê pendurado, com a borda em ondinhas e o fio solto
+    rect(g, 10, 16, 11, 11, "#fff6e3");
+    for (let i = 10; i < 21; i += 2) { rect(g, i, 27, 1, 1, "#fff6e3"); rect(g, 21, i + 6, 1, 1, "#fff6e3"); }
+    rect(g, 11, 17, 9, 9, "#e88d7d"); rect(g, 12, 18, 7, 7, "#fff6e3");
+    rect(g, 13, 19, 5, 5, "#8fbf8a"); rect(g, 14, 20, 3, 3, "#f3c66a");
+    for (const [x, y] of [[13, 19], [17, 19], [13, 23], [17, 23]]) rect(g, x, y, 1, 1, "#fff6e3");
+    for (const [x, y] of [[12, 17], [15, 17], [18, 17], [12, 25], [15, 25], [18, 25]]) rect(g, x, y, 1, 1, "#c46457");
   }),
   plant: sprite(28, 40, ROOM_INK, (g) => {
     for (const [x, y, rx, ry, c] of [[8, 14, 6, 5, "#5a9a5b"], [20, 13, 6, 5, "#5a9a5b"], [14, 8, 6, 6, "#7cbc6f"], [10, 20, 6, 5, "#7cbc6f"], [19, 20, 6, 5, "#6aac64"]]) {
@@ -704,15 +715,46 @@ const art = {
       rect(g, x + 2, 10, 3, 2, "#ffffff");
     }
   }),
-  puffs: [["#e88d7d", "#c46457", "#f6b3a6"], ["#f0b95a", "#c98a30", "#ffdc94"]]
-    .map(([base, dark, light]) => sprite(28, 24, ROOM_INK, (g) => {
-      block(g, 2, 6, 24, 15, base, 5);
-      rect(g, 5, 18, 18, 2, dark);
-      for (const x of [7, 13, 19]) rect(g, x, 11, 1, 8, dark); // gomos
-      oval(g, 14, 8, 11, 5, light);
-      oval(g, 14, 8, 8, 3.2, base);
-      rect(g, 13, 7, 2, 2, dark); // botão
-    })),
+  puff: sprite(28, 24, ROOM_INK, (g) => {
+    const base = "#e88d7d", dark = "#c46457";
+    block(g, 2, 6, 24, 15, base, 5);
+    rect(g, 5, 18, 18, 2, dark);
+    for (const x of [7, 13, 19]) rect(g, x, 11, 1, 8, dark); // gomos
+    oval(g, 14, 8, 11, 5, "#f6b3a6");
+    oval(g, 14, 8, 8, 3.2, base);
+    rect(g, 13, 7, 2, 2, dark); // botão
+  }),
+  // bebezinha sentada, de lacinho e macacão, com os pezinhos virados para a frente
+  baby: sprite(21, 24, ROOM_INK, (g) => {
+    const colors = {
+      H: "#8a5636", h: "#b27a50", P: "#f07fa8", p: "#c2567e", S: "#f8cfae", E: "#3a2116", W: "#ffffff",
+      B: "#f6a5a0", M: "#c4574f", Y: "#ffe08a", y: "#e6b955", c: "#ffffff", R: "#f07fa8", F: "#fbd9bc", T: "#f3a39a", o: "#efbd9c",
+    };
+    [
+      "...PP.PP...........",
+      "...PPpPPHHHHH......",
+      "...PPpPPHHHHHHH....",
+      "....HHHHHHHHHHHH...",
+      "...HHhhhHHHHHHHHH..",
+      "..HHHHHHHHHHHHHHH..",
+      "..HHHSSHHHSSHHSHH..",
+      ".SSSSSSSSSSSSSSSSS.",
+      ".SSSWESSSSSSSWESSS.",
+      "..SSEESSSSSSSEESS..",
+      "..SSEESSSSSSSEESS..",
+      "..SBBBSSMSMSSBBBS..",
+      "...SBBSSSMSSSBBS...",
+      "....SSSSSSSSSSS....",
+      ".....cccYYYccc.....",
+      "....YYYYRYRYYYY....",
+      "...SYYYYRRRYYYYS...",
+      "...SSoooYRYoooSS...",
+      "..YYoFFFoYoFFFoYY..",
+      "..YoFTFTFoFTFTFoY..",
+      "..YoFFFFFoFFFFFoY..",
+      "...yoFFFoyoFFFoy...",
+    ].forEach((row, y) => [...row].forEach((k, x) => { if (k !== ".") rect(g, x + 1, y + 1, 1, 1, colors[k]); }));
+  }),
   gifts: [["#d6453d", "#a82f33", "#ffe08a"], ["#3b7dd8", "#2a5aa3", "#f7f4ea"], ["#f0b13c", "#c4832a", "#d6453d"]]
     .map(([a, b, ribbon]) => sprite(20, 20, "#2b1a28", (g) => {
       rect(g, 3, 8, 14, 10, a);
@@ -732,7 +774,7 @@ const TREE_LIGHTS = [
 const LIGHT_COLORS = ["#ff5a4f", "#6fd3ff", "#ffe46b", "#ff9ad1"];
 
 export function drawObstacle(g, o, time) {
-  const img = o.type === "gift" ? art.gifts[o.v] : o.type === "puff" ? art.puffs[o.v] : art[o.type];
+  const img = o.type === "gift" ? art.gifts[o.v] : art[o.type];
   const x = Math.round(o.x - img.width / 2), hop = o.type === "bird" && time % 5 < 0.6 && Math.floor(time * 6) % 2 ? 1 : 0;
   const y = o.y - img.height + 3 - hop; // a calopsita dá uns pulinhos
   g.drawImage(img, x, y);
