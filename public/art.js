@@ -50,11 +50,12 @@ function sprite(w, h, ink, draw) {
   return ink ? outline(c, ink) : c;
 }
 
-function flip(src) {
+/** Espelha na horizontal ou, com `vertical`, de cabeça para baixo. */
+function flip(src, vertical = false) {
   const c = canvas(src.width, src.height);
   const g = c.getContext("2d");
-  g.translate(src.width, 0);
-  g.scale(-1, 1);
+  g.translate(vertical ? 0 : src.width, vertical ? src.height : 0);
+  g.scale(vertical ? 1 : -1, vertical ? -1 : 1);
   g.drawImage(src, 0, 0);
   return c;
 }
@@ -183,7 +184,7 @@ export function capyFor(name) {
     const s = SCARVES[i], frames = [0, 1, 2];
     const right = frames.map((f) => capySide(s, f));
     capyCache.set(i, [
-      frames.map((f) => capyFront(s, f)), right.map(flip), right, frames.map((f) => capyBack(s, f)),
+      frames.map((f) => capyFront(s, f)), right.map((c) => flip(c)), right, frames.map((f) => capyBack(s, f)),
     ]);
   }
   return capyCache.get(i);
@@ -219,6 +220,30 @@ export const GODVARA = sprite(56, 48, "#6b4a1c", (g) => {
   // nuvem
   for (const [x, y, r] of [[15, 42, 7], [28, 41, 9], [41, 42, 7]]) oval(g, x, y, r + 2, r - 3, LIGHT);
   rect(g, 10, 43, 36, 3, "#cfd9ea");
+});
+
+// ---------- mordida ----------
+
+/** Arcada de roedor: gengiva, dentes de lado e os dois dentões no meio. */
+export const JAW_TOP = sprite(30, 15, INK, (g) => {
+  block(g, 2, 1, 26, 6, RED, 2);
+  rect(g, 4, 2, 22, 1, "#ee7a6c");
+  for (const [x, w, h] of [[3, 5, 6], [22, 5, 6], [9, 6, 9], [15, 6, 9]]) {
+    block(g, x, 5, w, h, WHITE, 1);
+    rect(g, x, 5, w, 1, WHITE);
+    rect(g, x + w - 1, 6, 1, h - 2, "#cfc8b4");
+  }
+  rect(g, 4, 5, 22, 1, RED_DARK);
+});
+
+export const JAW_BOTTOM = flip(JAW_TOP, true);
+
+/** Estrelinha de tontura de quem foi mordido. */
+export const STAR = sprite(9, 9, INK, (g) => {
+  rect(g, 4, 1, 1, 7, "#ffd84d");
+  rect(g, 1, 4, 7, 1, "#ffd84d");
+  rect(g, 3, 3, 3, 3, "#ffd84d");
+  rect(g, 4, 4, 1, 1, "#fffbe0");
 });
 
 // ---------- panetone ----------

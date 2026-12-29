@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { cleanName, freeSpot, step, OBSTACLES, PLAYER_R } from "../public/shared.js";
+import { cleanName, freeSpot, step, BITE_WAIT_MS, OBSTACLES, SNOWMAN, PLAYER_R } from "../public/shared.js";
 
 const PORT = 8799;
 const ADMIN = "senha-só-do-teste";
@@ -16,7 +16,7 @@ let server;
 
 async function boot(gold) {
   server = spawn("node_modules/.bin/wrangler",
-    ["dev", "--port", PORT, "--persist-to", state, "--var", `GOLD_CHANCE:${gold}`, "--var", `ADMIN_SENHA:${ADMIN}`, "--show-interactive-dev-session=false", "--inspector-port", "0"],
+    ["dev", "--port", PORT, "--persist-to", state, "--var", `GOLD_CHANCE:${gold}`, "--var", "SNOW_CHANCE:1", "--var", `ADMIN_SENHA:${ADMIN}`, "--show-interactive-dev-session=false", "--inspector-port", "0"],
     { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
   let output = "";
   server.stdout.on("data", (d) => { output += d; });
@@ -83,14 +83,14 @@ class Bot {
     throw new Error(`não recebeu "${t}"`);
   }
   // Anda até o alvo; se empacar num obstáculo, desvia para um lado aleatório.
-  async walkTo(it) {
+  async walkTo(it, arrived = () => !this.items.has(it.id)) {
     const end = Date.now() + 25000;
-    while (this.items.has(it.id)) {
-      assert(Date.now() < end, "não alcançou o panetone");
+    while (!arrived()) {
+      assert(Date.now() < end, "não alcançou o alvo");
       const { x, y } = this;
       this.go(it.x - x, it.y - y);
       await sleep(120);
-      if (this.items.has(it.id) && Math.hypot(this.x - x, this.y - y) < 4) {
+      if (!arrived() && Math.hypot(this.x - x, this.y - y) < 4) {
         const a = Math.random() * 6.28;
         this.go(Math.cos(a), Math.sin(a));
         await sleep(400);
@@ -185,6 +185,50 @@ try {
   assert.deepEqual(wins.map((w) => w.by), bia.log.filter((m) => m.t === "got" && m.id === target.id).map((w) => w.by));
   ok("disputa: só uma leva, e as duas veem a mesma vencedora");
 
+  const near = (a, b) => a.walkTo(b, () => Math.hypot(a.x - b.x, a.y - b.y) < 12);
+  const caio = new Bot("Caio");
+  await caio.wait("welcome");
+  await Promise.all([near(bia, ana), near(caio, ana), sleep(5300)]); // espera a proteção de quem entrou
+  const bites = () => ana.log.filter((m) => m.t === "bite");
+  const scores = () => ana.board.map((r) => r.score).reduce((a, b) => a + b);
+  const collected = () => ana.log.filter((m) => m.t === "got").reduce((a, m) => a + m.pts, 0);
+  const others = scores() - collected();
+  ana.send({ t: "bite" }); ana.send({ t: "bite" });
+  await sleep(200);
+  assert.equal(bites().length, 1, "mordeu sem recarregar");
+  const [victim, third] = bites()[0].id === bia.id ? [bia, caio] : [caio, bia];
+  assert.equal(bites()[0].id, victim.id);
+  const { x: stuckX, y: stuckY } = victim;
+  const away = stuckX < 320 ? 1 : -1;
+  victim.go(away, 0); victim.send({ t: "bite" });
+  await sleep(600);
+  assert.deepEqual([victim.x, victim.y], [stuckX, stuckY], "andou paralisada");
+  assert.equal(bites().length, 1, "mordeu paralisada");
+  await sleep(700);
+  assert.notDeepEqual([victim.x, victim.y], [stuckX, stuckY], "não se soltou");
+  ok("mordida paralisa, solta sozinha e precisa recarregar");
+
+  await near(victim, ana);
+  third.send({ t: "bite" });
+  await sleep(100);
+  assert.equal(bites()[1].id, ana.id, "deveria poupar quem está protegida");
+  third.go(away, 0); // só a protegida fica ao alcance
+  await sleep(700);
+  third.go(0, 0);
+  victim.send({ t: "bite" });
+  await sleep(100);
+  assert.equal(bites()[2].id, null, "mordeu quem estava protegida");
+  victim.send({ t: "bite" });
+  await sleep(100);
+  assert.equal(bites().length, 3, "errar também deveria gastar a recarga");
+  assert.equal(scores() - collected(), others, "mordida mexeu nos pontos");
+  const caioBack = new Bot("Caio");
+  const { bite: left } = await caioBack.wait("welcome");
+  assert(left > 0 && left < BITE_WAIT_MS, "voltar ao jogo zerou a recarga");
+  caioBack.ws.close();
+  ok("proteção, recarga ao errar e pontos intactos");
+  await sleep(1300);
+
   if (!ana.row("Ana").score) await ana.walkTo([...ana.items.values()][0]);
   await sleep(200);
   const saved = ana.row("Ana").score;
@@ -230,6 +274,28 @@ try {
   assert.equal(g.pts, 10);
   assert(back.row("ana").score >= saved + 10 && back.row("ana").gold >= 1);
   ok("panetone de ouro vale 10");
+
+  const dudu = new Bot("Dudu");
+  await dudu.wait("welcome");
+  const toSnow = (b) => b.walkTo(SNOWMAN, () => Math.hypot(b.x - SNOWMAN.x, b.y - SNOWMAN.y) < 24);
+  await toSnow(back);
+  const dropped = () => back.log.filter((m) => m.t === "item" && m.item.y === SNOWMAN.y + 6 && Math.abs(m.item.x - SNOWMAN.x) === 26);
+  back.send({ t: "bite" });
+  await sleep(150);
+  assert.equal(back.log.findLast((m) => m.t === "bite").snow, true);
+  assert.equal(dropped().length, 1, "o boneco não soltou o panetone");
+  assert.equal(dropped()[0].item.gold, false);
+  back.go(0, -1); // sai de perto, para Dudu morder o boneco e não a capivara
+  await sleep(800);
+  back.go(0, 0);
+  await toSnow(dudu);
+  dudu.send({ t: "bite" });
+  await sleep(150);
+  const second = back.log.findLast((m) => m.t === "bite");
+  assert.deepEqual([second.by, second.snow], [dudu.id, true]);
+  assert.equal(dropped().length, 1, "o boneco deveria descansar para a sala toda");
+  dudu.ws.close();
+  ok("boneco de neve solta um panetone comum e descansa");
 
   back.ws.send("{lixo"); back.ws.send("null"); back.go("x", 1e999);
   await sleep(300);

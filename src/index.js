@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   TICK, PICK_R, SPAWN_MS, GOLD_CHANCE, POINTS, GOLD_POINTS,
+  BITE_R, BITE_WAIT_MS, STUN_MS, SAFE_MS, JOIN_SAFE_MS, SNOW_CHANCE, SNOW_WAIT_MS, SNOWMAN,
   step, freeSpot, cleanDir, cleanName, cleanChat, cleanGod, nameKey,
 } from "../public/shared.js";
 import { handleAdmin } from "./admin.js";
@@ -54,7 +55,12 @@ export class Sala extends DurableObject {
     `);
     this.setupSaving();
     this.goldChance = Number(env.GOLD_CHANCE ?? GOLD_CHANCE);
+    this.snowChance = Number(env.SNOW_CHANCE ?? SNOW_CHANCE);
+    // Salvo, para o descanso continuar valendo se a sala esvaziar e sair da memória.
+    this.snowReady = ctx.storage.kv.get("boneco") ?? 0;
 
+    // chave -> quando pode morder de novo. Por nome, para recarregar a página não zerar.
+    this.bites = new Map();
     this.conns = new Map(); // WebSocket -> { seen, since, origin, player | null }
     this.items = new Map(); // id -> { id, x, y, gold }
     this.nextId = 1;
@@ -176,6 +182,33 @@ export class Sala extends DurableObject {
       if (!text || conn.seen - conn.player.spoke < CHAT_GAP_MS) return;
       conn.player.spoke = conn.seen;
       this.broadcast({ t: "say", id: conn.player.id, text });
+    } else if (msg?.t === "bite" && conn.player) this.bite(conn.player);
+  }
+
+  /** Morde a capivara desprotegida mais próxima ou, sem nenhuma por perto, o boneco de neve. */
+  bite(p) {
+    const now = Date.now();
+    if (now < p.stun || now < (this.bites.get(p.key) ?? 0)) return;
+    for (const [key, ready] of this.bites) if (ready <= now) this.bites.delete(key);
+    this.bites.set(p.key, now + BITE_WAIT_MS);
+
+    let victim = null, best = BITE_R;
+    for (const o of this.players()) {
+      const d = Math.hypot(o.x - p.x, o.y - p.y);
+      if (o !== p && now >= o.safe && d < best) { best = d; victim = o; }
+    }
+    if (victim) {
+      victim.stun = now + STUN_MS;
+      victim.safe = victim.stun + SAFE_MS;
+      this.dirty = true; // a vítima precisa saber onde parou
+    }
+    const snow = !victim && Math.hypot(SNOWMAN.x - p.x, SNOWMAN.y - p.y) < BITE_R;
+    this.broadcast({ t: "bite", by: p.id, id: victim?.id ?? null, snow });
+    if (snow && now >= this.snowReady && Math.random() < this.snowChance) {
+      this.snowReady = now + SNOW_WAIT_MS;
+      this.ctx.storage.kv.put("boneco", this.snowReady);
+      // Cai do outro lado do boneco: quem mordeu ainda precisa ir buscar.
+      this.addItem({ x: SNOWMAN.x + (p.x > SNOWMAN.x ? -26 : 26), y: SNOWMAN.y + 6, gold: false });
     }
   }
 
@@ -205,11 +238,13 @@ export class Sala extends DurableObject {
     conn.player = {
       id: this.nextId++, key, name, device, x, y,
       dx: 0, dy: 0, dir: 0, seq: 0, ticks: 0, spoke: 0,
+      stun: 0, safe: Date.now() + JOIN_SAFE_MS, // até quando está paralisada e protegida
     };
     this.send(ws, {
       t: "welcome",
       you: conn.player.id,
       n: this.tick,
+      bite: Math.max(0, (this.bites.get(key) ?? 0) - Date.now()),
       players: this.roster(),
       items: [...this.items.values()],
     });
@@ -305,10 +340,11 @@ export class Sala extends DurableObject {
 
   advance() {
     this.tick++;
+    const now = Date.now();
     const players = this.players();
     for (const p of players) {
-      p.ticks++;
-      if (p.dx || p.dy) {
+      p.ticks++; // conta mesmo paralisada, para bater com o navegador
+      if ((p.dx || p.dy) && now >= p.stun) {
         step(p, p.dx, p.dy);
         this.dirty = true;
       }
@@ -320,7 +356,7 @@ export class Sala extends DurableObject {
         t: "s",
         n: this.tick,
         p: players.map((p) => [
-          p.id, +p.x.toFixed(2), +p.y.toFixed(2), p.dir, p.dx || p.dy ? 1 : 0, p.seq, p.ticks,
+          p.id, +p.x.toFixed(2), +p.y.toFixed(2), p.dir, (p.dx || p.dy) && now >= p.stun ? 1 : 0, p.seq, p.ticks,
         ]),
       });
     }
@@ -328,12 +364,16 @@ export class Sala extends DurableObject {
 
   spawn() {
     if (!this.players().length) return;
+    this.addItem({ ...freeSpot(), gold: Math.random() < this.goldChance });
+  }
+
+  addItem(spec) {
     if (this.items.size >= MAX_ITEMS) {
       const oldest = this.items.keys().next().value;
       this.items.delete(oldest);
       this.broadcast({ t: "gone", id: oldest });
     }
-    const item = { id: this.nextId++, ...freeSpot(), gold: Math.random() < this.goldChance };
+    const item = { id: this.nextId++, ...spec };
     this.items.set(item.id, item);
     this.broadcast({ t: "item", item });
   }
@@ -369,7 +409,10 @@ export class Sala extends DurableObject {
   }
 
   roster() {
-    return this.players().map(({ id, name, x, y, dir }) => ({ id, name, x, y, dir }));
+    const now = Date.now();
+    return this.players().map(({ id, name, x, y, dir, stun, safe }) => ({
+      id, name, x, y, dir, stun: Math.max(0, stun - now), safe: Math.max(0, safe - now),
+    }));
   }
 
   broadcastBoard() {

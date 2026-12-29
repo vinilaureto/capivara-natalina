@@ -28,13 +28,15 @@ Ande com as setas ou WASD; no celular, arraste o dedo. O panetone comum vale 1 p
 
 O nome identifica a pontuação: quem volta com o mesmo nome continua de onde parou. Não há senha, então um nome que não esteja jogando pode ser usado por qualquer pessoa.
 
+Chegue perto de outra capivara e aperte M (no celular, o botão Morder) para mordê-la: ela fica 1,2 segundo parada, tremendo, sem perder pontos. A mordida leva 15 segundos para recarregar, acertando ou não. Quem foi mordido fica protegido por 6 segundos depois de se soltar, e quem acabou de entrar, por 5; a capivara protegida fica um pouco transparente.
+
 ## Como funciona
 
-O jogo roda em um [Worker](https://developers.cloudflare.com/workers/) da Cloudflare, sem framework e sem etapa de build no navegador. O servidor decide movimento, nascimento e coleta; o navegador simula a própria capivara com as mesmas regras, para o movimento responder na hora.
+O jogo roda em um [Worker](https://developers.cloudflare.com/workers/) da Cloudflare, sem framework e sem etapa de build no navegador. O servidor decide movimento, nascimento, coleta e mordida; o navegador simula a própria capivara com as mesmas regras, para o movimento responder na hora.
 
 | Arquivo | O que tem |
 | --- | --- |
-| `public/shared.js` | Regras, mapa e física, usados pelo servidor e pelo navegador. Pontos, velocidade e tempo entre panetones ficam aqui |
+| `public/shared.js` | Regras, mapa e física, usados pelo servidor e pelo navegador. Pontos, velocidade, mordida e tempo entre panetones ficam aqui |
 | `public/game.js` | Rede, controles e desenho na tela |
 | `public/art.js` | Toda a pixel art, desenhada por código |
 | `src/index.js` | Worker e Durable Object `Sala`, onde a partida acontece |
