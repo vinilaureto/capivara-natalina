@@ -10,13 +10,29 @@ Obrigado por querer ajudar as capivaras! Aqui tudo é em português: issues, pul
 
 ## Preparar o ambiente
 
-1. Faça um fork e clone o seu fork.
+1. Faça um fork e clone o seu fork. Se você é colaborador direto do repositório, [pode pular o fork](#colaboradores-diretos).
 2. Siga "Rodar na sua máquina" no [README](README.md#rodar-na-sua-máquina). Não precisa de conta na Cloudflare.
 3. Crie um branch: `git switch -c minha-mudanca`.
 
 No Windows, use o [WSL](https://learn.microsoft.com/pt-br/windows/wsl/install): o teste depende de recursos do Linux e do macOS.
 
 Os dados locais ficam em `.wrangler/`. Para zerar o placar local, pare o servidor e apague essa pasta.
+
+### Colaboradores diretos
+
+Quem foi convidado como colaborador tem permissão de escrita e pode abrir o pull request sem fork:
+
+```bash
+git clone git@github.com:vinilaureto/capivara-natalina.git
+cd capivara-natalina
+git switch -c minha-mudanca
+# faça as mudanças e os commits
+git push -u origin minha-mudanca
+```
+
+Depois, abra o pull request do seu branch para a `main`. O resto é igual para todo mundo: não envie direto para a `main`, e a mudança só entra com os testes passando e a aprovação de quem mantém o projeto.
+
+Se o `git push` for recusado por falta de permissão, você ainda não é colaborador: use o fork.
 
 ## Onde mexer
 
