@@ -39,14 +39,18 @@ const seat = (x, y, v) => ({ type: "seat", v, x, y, r: 6, w: 18, h: 18 });
 // nomes de quem está dentro (`insideNames`, em game.js) acompanham a posição dela.
 export const CABIN = { type: "cabin", x: 118, y: 112, rw: 78, rh: 26, w: 92, h: 78 };
 
+// Boia de flamingo: quem para nela sobe e fica a salvo do caranguejo.
+export const FLOAT = { x: 540, y: 322 };
+
 export const OBSTACLES = [
   { type: "parasol", x: 320, y: 206, r: 15, w: 84, h: 104 },
   CABIN,
   { type: "castle", x: 214, y: 292, r: 11, w: 36, h: 36 },
   palm(34, 74), palm(212, 66), palm(420, 62), palm(600, 78), palm(556, 62),
   palm(36, 214), palm(66, 318), palm(34, 336), palm(376, 330), palm(608, 212),
-  // boia no mar
-  { type: "flamingo", x: 540, y: 322, r: 11, w: 34, h: 36 },
+  // Boia no mar, em duas camadas: a capivara fica entre elas. Não é sólida.
+  { type: "flamingo", ...FLOAT, z: FLOAT.y, w: 34, h: 36, soft: true },
+  { type: "flamingoFront", ...FLOAT, z: FLOAT.y + 0.2, w: 34, h: 36, soft: true },
   torch(238, 158), torch(404, 158), torch(238, 250), torch(404, 250),
   // banquinhos em volta da mesa do guarda-sol
   seat(284, 208, 0), seat(356, 208, 1), seat(301, 229, 2), seat(339, 229, 3),
@@ -132,6 +136,9 @@ export function shore(y, grow = 0) {
   const half = (SEA.rx + grow) * Math.sqrt(k);
   return [Math.round(SEA.x - half + Math.sin(y / 9) * 4 + Math.sin(y / 23) * 3), Math.min(WORLD.w, Math.round(SEA.x + half))];
 }
+
+/** Em cima da boia? Vale para quem está parado; quem passa nadando não sobe. */
+export const onFloat = (p) => (p.room ?? OUTSIDE) === OUTSIDE && Math.abs(p.x - FLOAT.x) < 15 && Math.abs(p.y - FLOAT.y) < 11;
 
 /** Este ponto do chão fica dentro do mar? */
 export function inSea(x, y) {

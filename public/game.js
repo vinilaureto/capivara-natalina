@@ -1,8 +1,8 @@
 import {
-  WORLD, TICK, OBSTACLES, HOUSE_OBSTACLES, OUTSIDE, HOUSE, FRAMES, FRAME_EDGE, CABIN, CHAIR, inSea, step, cleanName, cleanChat, NAME_MAX, CHAT_MAX,
+  WORLD, TICK, OBSTACLES, HOUSE_OBSTACLES, OUTSIDE, HOUSE, FRAMES, FRAME_EDGE, CABIN, CHAIR, FLOAT, inSea, onFloat, step, cleanName, cleanChat, NAME_MAX, CHAT_MAX,
 } from "./shared.js";
 import {
-  CAPY, capyFor, COLA, drinkFor, CRAB, CRAB_LEFT, GODVARA, drawObstacle, drawFrame, drawWindow, drawAircon, drawSea, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
+  CAPY, capyFor, COLA, drinkFor, CRAB, CRAB_LEFT, GODVARA, drawObstacle, floatHop, drawFrame, drawWindow, drawAircon, drawSea, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
 } from "./art.js";
 
 const $ = (id) => document.getElementById(id);
@@ -382,8 +382,10 @@ function shadow(x, y, rx, ry) {
 
 /** Parada na cadeira do home office: senta de frente para o computador. */
 const working = (p) => p.room === HOUSE && !p.moving && Math.abs(p.x - CHAIR.x) < 11 && Math.abs(p.y - CHAIR.y) < 9;
-/** Sentada, a capivara fica mais alta: o nome sobe junto. */
-const nameY = (p) => (working(p) ? CHAIR.y - 45 : p.y - 37);
+/** Parada na boia de flamingo: sobe nela e balança com o mar. */
+const riding = (p) => !p.moving && !stuck(p) && onFloat(p);
+/** Sentada ou na boia, a capivara fica mais alta: o nome sobe junto. */
+const nameY = (p) => (working(p) ? CHAIR.y - 45 : riding(p) ? FLOAT.y - 44 : p.y - 37);
 
 function drawPlayer(p, time) {
   if (working(p)) {
@@ -392,6 +394,10 @@ function drawPlayer(p, time) {
     return;
   }
   const frame = p.moving ? [1, 0, 2, 0][Math.floor((time + p.id * 0.37) * 9) % 4] : 0;
+  if (riding(p)) {
+    lg.drawImage(p.art[0][0], FLOAT.x - 1 - CAPY.footX, FLOAT.y - 5 - CAPY.footY - floatHop(calm.matches ? 0 : time));
+    return;
+  }
   if (p.room !== HOUSE && inSea(p.x, p.y)) {
     // nadando: o corpo afunda um pouco e a água cobre as patas
     const x = Math.round(p.x) - CAPY.footX, sink = 8, h = CAPY.footY - sink;
@@ -579,7 +585,7 @@ function frame(now) {
     ...(inside ? HOUSE_OBSTACLES : OBSTACLES).map((o) => ({ y: o.z ?? o.y, draw: () => drawObstacle(lg, o, calmTime) })),
     ...(inside ? FRAMES.map((f, i) => ({ y: 0, draw: () => drawFrame(lg, f, i, photos.has(i)) })) : []),
     ...visible.map((it) => ({ y: it.y, draw: () => drawItem(it, now) })),
-    ...here.map((p) => ({ y: working(p) ? CHAIR.y : p.y, draw: () => drawPlayer(p, time) })),
+    ...here.map((p) => ({ y: working(p) ? CHAIR.y : riding(p) ? FLOAT.y + 0.1 : p.y, draw: () => drawPlayer(p, time) })),
   ].sort((a, b) => a.y - b.y);
   for (const s of scene) s.draw();
 

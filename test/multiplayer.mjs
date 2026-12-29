@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { cleanName, freeSpot, step, OBSTACLES, HOUSE_OBSTACLES, HOUSE, OUTSIDE, HOUSE_SPAWN_MS, PLAYER_R, inSea } from "../public/shared.js";
+import { cleanName, freeSpot, step, OBSTACLES, HOUSE_OBSTACLES, HOUSE, OUTSIDE, HOUSE_SPAWN_MS, PLAYER_R, inSea, onFloat, FLOAT } from "../public/shared.js";
 
 const PORT = 8799;
 const ADMIN = "senha-só-do-teste";
@@ -419,11 +419,15 @@ try {
   assert(copy.get("ana").pontos >= saved + 10);
   ok("pontos feitos durante o jogo chegam ao D1, iguais aos da sala");
 
-  await boot(0, 1500, 4000);
+  await boot(0, 2500, 4000);
   const swimmer = new Bot("ana", "celular");
   await swimmer.wait("board");
   const before = swimmer.row("ana").score;
-  await swimmer.walkTo({ x: 500, y: 335 }, () => swimmer.log.some((m) => m.t === "bite") || inSea(swimmer.x, swimmer.y));
+  // Parada na boia de flamingo, está a salvo.
+  await swimmer.walkTo(FLOAT, () => Math.hypot(swimmer.x - FLOAT.x, swimmer.y - FLOAT.y) < 8);
+  await sleep(4000);
+  assert(!swimmer.log.some((m) => m.t === "bite"), "o caranguejo beliscou em cima da boia");
+  await swimmer.walkTo({ x: 490, y: 335 }, () => inSea(swimmer.x, swimmer.y) && !onFloat(swimmer));
   const bite = await swimmer.wait("bite");
   assert.deepEqual([bite.id, bite.ms, bite.lost], [swimmer.id, 4000, 1]);
   await sleep(200);
@@ -436,14 +440,19 @@ try {
   const escaped = new Bot("ana", "celular");
   const mine = (await escaped.wait("welcome")).players.find((p) => p.name === "ana");
   assert(mine.stuck > 0 && Math.hypot(mine.x - sx, mine.y - sy) < 1, "escapou do caranguejo recarregando a página");
-  escaped.go(-1, 0);
+  // Solta e parada na água: é beliscada de novo.
   await escaped.wait("free");
+  await escaped.wait("bite");
+  await sleep(200);
+  assert.equal(escaped.row("ana").score, before - 2);
+  escaped.go(-1, 0);
+  for (let i = 0; i < 60 && escaped.log.filter((m) => m.t === "free").length < 2; i++) await sleep(100);
   await sleep(500);
   assert(escaped.x < mine.x - 10, "continuou presa depois do tempo");
   escaped.ws.close();
   await sleep(4000);
-  assert.equal(d1().get("ana").pontos, before - 1, "o D1 não aceitou o ponto perdido");
-  ok("caranguejo belisca quem demora no mar: tira 1 ponto, prende e não solta quem recarrega");
+  assert.equal(d1().get("ana").pontos, before - 2, "o D1 não aceitou o ponto perdido");
+  ok("caranguejo belisca quem demora no mar, menos na boia: tira 1 ponto, prende e não solta quem recarrega");
   console.log("\nTudo certo.");
 } catch (e) {
   console.error("\nFALHOU:", e);

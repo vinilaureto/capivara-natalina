@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   TICK, PICK_R, SPAWN_MS, HOUSE_SPAWN_MS, GOLD_CHANCE, POINTS, GOLD_POINTS, OUTSIDE, HOUSE,
-  FRAMES, PHOTO_MAX_BYTES, CRAB_MS, STUCK_MS, BITE_POINTS, inSea,
+  FRAMES, PHOTO_MAX_BYTES, CRAB_MS, STUCK_MS, BITE_POINTS, inSea, onFloat,
   step, freeSpot, cleanDir, cleanName, cleanChat, cleanGod, cleanNotice, nameKey,
 } from "../public/shared.js";
 import { handleAdmin } from "./admin.js";
@@ -434,13 +434,11 @@ export class Sala extends DurableObject {
       if (p.stuck) {
         if (Date.now() < p.stuck) continue;
         p.stuck = 0;
-        p.rested = true;
         this.bitten.delete(p.key);
         this.broadcast({ t: "free", id: p.id });
       }
       if (p.dx || p.dy) {
         step(p, p.dx, p.dy);
-        p.rested = false;
         this.dirty = true;
       }
       this.swim(p);
@@ -474,8 +472,9 @@ export class Sala extends DurableObject {
 
   /** Conta o tempo no mar; quem demora demais é beliscado. */
   swim(p) {
-    // Quem acabou de ser solto e nem se mexeu (saiu de perto, por exemplo) não é beliscado de novo.
-    if (p.rested || p.room !== OUTSIDE || !inSea(p.x, p.y)) { p.wet = 0; return; }
+    // Depois de solto, a contagem recomeça: quem continua na água é beliscado de novo.
+    const safe = !p.dx && !p.dy && onFloat(p);
+    if (safe || p.room !== OUTSIDE || !inSea(p.x, p.y)) { p.wet = 0; return; }
     if (++p.wet * TICK_MS < this.crabMs) return;
     p.wet = 0;
     p.stuck = Date.now() + this.stuckMs;

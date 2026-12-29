@@ -390,6 +390,10 @@ const art = {
     rect(g, 36, 10, 4, 3, "#fff6e3"); rect(g, 37, 12, 3, 3, "#3a2116");
     block(g, 3, 22, 8, 8, "#ff9dc1", 2);
   }),
+  flamingoFront: sprite(42, 42, "#8f2c58", (g) => {
+    oval(g, 20, 31, 18, 7, "#ff7fae"); oval(g, 20, 34, 15, 3, "#ff9dc1");
+    g.clearRect(0, 0, 42, 31); // só a borda da frente
+  }),
   // A cama tem duas camadas: a capivara fica entre a cabeceira e a colcha.
   bedBack: sprite(50, 76, ROOM_INK, (g) => {
     block(g, 3, 3, 44, 24, "#a8693c", 5);
@@ -793,11 +797,14 @@ const art = {
     })),
 };
 
+/** Quanto a boia sobe com o mar; a capivara em cima dela sobe junto. */
+export const floatHop = (time) => Math.round(Math.sin(time * 1.8) * 1.4);
+
 export function drawObstacle(g, o, time) {
   const img = o.type === "seat" ? art.seats[o.v] : art[o.type];
-  const x = Math.round(o.x - img.width / 2), floats = o.type === "flamingo";
+  const x = Math.round(o.x - img.width / 2), floats = o.type.startsWith("flamingo");
   // a calopsita dá uns pulinhos, e a boia sobe e desce com o mar
-  const hop = floats ? Math.round(Math.sin(time * 1.8 + o.x) * 1.4) : o.type === "bird" && time % 5 < 0.6 && Math.floor(time * 6) % 2 ? 1 : 0;
+  const hop = floats ? floatHop(time) : o.type === "bird" && time % 5 < 0.6 && Math.floor(time * 6) % 2 ? 1 : 0;
   const y = o.y - img.height + 3 - hop;
   g.drawImage(img, x, y);
   if (o.type === "petBed") {
@@ -1069,6 +1076,7 @@ export function makeGround() {
   }
 
   for (const o of OBSTACLES) {
+    if (o.type === "flamingoFront") continue;
     if (inSea(o.x, o.y)) { oval(g, o.x, o.y, o.w / 2 + 2, 5, "#2b9fbb"); continue; }
     const w = o.rw ? o.rw / 2 + 8 : o.type === "parasol" ? 42 : o.w / 2 + 1;
     oval(g, o.x + 2, o.y, w, Math.max(4, w * 0.26), "#d3ae6a");
