@@ -1,18 +1,21 @@
 import { DurableObject } from "cloudflare:workers";
 import {
-  TICK, PICK_R, SPAWN_MS, GOLD_CHANCE, POINTS, GOLD_POINTS,
+  TICK, PICK_R, SPAWN_MS, HOUSE_SPAWN_MS, GOLD_CHANCE, POINTS, GOLD_POINTS, OUTSIDE, HOUSE,
+  FRAMES, PHOTO_MAX_BYTES,
   step, freeSpot, cleanDir, cleanName, cleanChat, cleanGod, nameKey,
 } from "../public/shared.js";
 import { handleAdmin } from "./admin.js";
 
 const MAX_CONNECTIONS = 60;
-const MAX_ITEMS = 40; // sem ninguém coletando, os mais antigos somem
+// Limite por sala: sem ninguém coletando, os mais antigos somem.
+const MAX_ITEMS = 40;
 const SILENCE_MS = 90_000; // conexões mudas por mais tempo que isso caíram
 const BOARD_SIZE = 50;
 const CHAT_GAP_MS = 500; // intervalo mínimo entre falas da mesma capivara
 const SAVE_MS = 2000; // junta as mudanças deste intervalo em uma só gravação no D1
 const SAVE_RETRY_MS = 30_000; // espera para tentar de novo quando o D1 falha
 const SAVE_BATCH = 500;
+const PHOTO_GAP_MS = 2000; // intervalo mínimo entre envios de foto da mesma capivara
 const ORIGIN_HEADER = "x-capivara-origem";
 const TICK_MS = TICK * 1000;
 
@@ -22,6 +25,7 @@ export default {
     // Uma única sala: todo mundo joga no mesmo Durable Object.
     const sala = env.SALA.get(env.SALA.idFromName("principal"));
     if (/^\/admin(\/|$)/.test(pathname)) return handleAdmin(request, env, sala);
+    if (/^\/fotos\/\d{1,3}$/.test(pathname)) return sala.fetch(request);
     if (pathname !== "/ws") {
       return new Response("Não encontrado", { status: 404 });
     }
@@ -52,11 +56,21 @@ export class Sala extends DurableObject {
       );
       CREATE INDEX IF NOT EXISTS placar_pontos ON placar (pontos DESC);
     `);
+    // Fotos das molduras. Qualquer pessoa no quarto pode trocar ou tirar qualquer
+    // uma; `autor` é só o nome de quem pôs a foto atual.
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS quadros (
+        quadro INTEGER PRIMARY KEY,
+        imagem BLOB NOT NULL,
+        autor TEXT NOT NULL,
+        versao INTEGER NOT NULL
+      );
+    `);
     this.setupSaving();
     this.goldChance = Number(env.GOLD_CHANCE ?? GOLD_CHANCE);
 
     this.conns = new Map(); // WebSocket -> { seen, since, origin, player | null }
-    this.items = new Map(); // id -> { id, x, y, gold }
+    this.items = new Map(); // id -> { id, x, y, room, gold }
     this.nextId = 1;
     this.tick = 0;
     this.timer = null;
@@ -135,6 +149,8 @@ export class Sala extends DurableObject {
   // ---------- conexões ----------
 
   fetch(request) {
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/fotos/")) return this.photo(request, Number(pathname.slice(7)));
     const { 0: client, 1: server } = new WebSocketPair();
     server.accept();
     if (this.conns.size >= MAX_CONNECTIONS) {
@@ -203,8 +219,8 @@ export class Sala extends DurableObject {
     this.queueSave();
     const { x, y } = freeSpot();
     conn.player = {
-      id: this.nextId++, key, name, device, x, y,
-      dx: 0, dy: 0, dir: 0, seq: 0, ticks: 0, spoke: 0,
+      id: this.nextId++, key, name, device, x, y, room: OUTSIDE,
+      dx: 0, dy: 0, dir: 0, seq: 0, ticks: 0, spoke: 0, hung: 0,
     };
     this.send(ws, {
       t: "welcome",
@@ -213,6 +229,7 @@ export class Sala extends DurableObject {
       players: this.roster(),
       items: [...this.items.values()],
     });
+    this.send(ws, this.photoList());
     this.broadcast({ t: "players", players: this.roster() });
     this.broadcastBoard();
   }
@@ -236,6 +253,63 @@ export class Sala extends DurableObject {
     if (!this.conns.size) this.stop();
   }
 
+  // ---------- fotos da parede do quarto ----------
+
+  async photo(request, frame) {
+    const no = (text, status) => new Response(text, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    if (!FRAMES[frame]) return no("Essa moldura não existe.", 404);
+    if (request.method === "GET") {
+      const row = this.sql.exec("SELECT imagem FROM quadros WHERE quadro = ?", frame).toArray()[0];
+      if (!row) return no("Moldura vazia.", 404);
+      return new Response(row.imagem, {
+        headers: { "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600" },
+      });
+    }
+    if (request.method !== "PUT" && request.method !== "DELETE") return no("Método inválido.", 405);
+
+    // Só mexe na parede quem está jogando e dentro do quarto. O mesmo navegador
+    // pode ter duas abas com nomes diferentes: vale a que estiver lá dentro.
+    const device = request.headers.get("x-capivara-id");
+    const player = device && this.players().find((p) => p.device === device && p.room === HOUSE);
+    if (!player) return no("Entre na casinha para mexer nas fotos.", 403);
+
+    let image = null;
+    if (request.method === "PUT") {
+      const size = Number(request.headers.get("Content-Length"));
+      if (!size) return no("Faltou a foto.", 411);
+      if (size > PHOTO_MAX_BYTES) return no("Essa foto é grande demais.", 413);
+      if (Date.now() - player.hung < PHOTO_GAP_MS) return no("Espere um instante antes de pôr outra foto.", 429);
+      player.hung = Date.now();
+      image = await request.arrayBuffer();
+      const [a, b, c] = new Uint8Array(image);
+      if (image.byteLength > PHOTO_MAX_BYTES || a !== 0xff || b !== 0xd8 || c !== 0xff) return no("Esse arquivo não é uma foto válida.", 415);
+    }
+    if (image) {
+      this.sql.exec(
+        "INSERT OR REPLACE INTO quadros (quadro, imagem, autor, versao) VALUES (?, ?, ?, ?)",
+        frame, image, player.name, Date.now(),
+      );
+      this.broadcastPhotos();
+    } else this.removePhoto(frame);
+    return new Response(null, { status: 204 });
+  }
+
+  /** Esvazia uma moldura; também usado pelo /admin. */
+  removePhoto(frame) {
+    const { rowsWritten } = this.sql.exec("DELETE FROM quadros WHERE quadro = ?", frame);
+    if (rowsWritten) this.broadcastPhotos();
+    return rowsWritten > 0;
+  }
+
+  photoList() {
+    const rows = this.sql.exec("SELECT quadro, autor, versao FROM quadros ORDER BY quadro").toArray();
+    return { t: "photos", list: rows.map((r) => ({ frame: r.quadro, v: r.versao, by: r.autor })) };
+  }
+
+  broadcastPhotos() {
+    this.broadcast(this.photoList());
+  }
+
   // ---------- /admin (chamado por RPC pelo Worker) ----------
 
   /** Quem está conectado agora e quantas linhas do placar ainda não chegaram ao D1. */
@@ -249,7 +323,8 @@ export class Sala extends DurableObject {
       since: c.since,
       ...c.origin,
     }));
-    return { connections, pending: this.pending() };
+    const photos = this.photoList().list;
+    return { connections, pending: this.pending(), photos };
   }
 
   /** Mostra uma mensagem da Godvara para todos; devolve quantos estão jogando, ou null se não há texto. */
@@ -274,6 +349,7 @@ export class Sala extends DurableObject {
     this.last = Date.now();
     this.lag = 0;
     this.nextSpawn = this.last + SPAWN_MS;
+    this.nextHouseSpawn = this.last + HOUSE_SPAWN_MS;
     this.timer = setInterval(() => this.loop(), TICK_MS);
   }
 
@@ -293,7 +369,12 @@ export class Sala extends DurableObject {
     }
     if (now >= this.nextSpawn) {
       this.nextSpawn = Math.max(this.nextSpawn + SPAWN_MS, now);
-      this.spawn();
+      if (this.players().length) this.spawnIn(OUTSIDE);
+    }
+    // O relógio do quarto não para quando ele esvazia: sair e voltar não adianta nada.
+    if (now >= this.nextHouseSpawn) {
+      this.nextHouseSpawn = Math.max(this.nextHouseSpawn + HOUSE_SPAWN_MS, now);
+      if (this.players().some((p) => p.room === HOUSE)) this.spawnIn(HOUSE);
     }
     for (const [ws, c] of this.conns) {
       if (now - c.seen > SILENCE_MS) {
@@ -320,20 +401,22 @@ export class Sala extends DurableObject {
         t: "s",
         n: this.tick,
         p: players.map((p) => [
-          p.id, +p.x.toFixed(2), +p.y.toFixed(2), p.dir, p.dx || p.dy ? 1 : 0, p.seq, p.ticks,
+          p.id, +p.x.toFixed(2), +p.y.toFixed(2), p.dir, p.dx || p.dy ? 1 : 0, p.seq, p.ticks, p.room,
         ]),
       });
     }
   }
 
-  spawn() {
-    if (!this.players().length) return;
-    if (this.items.size >= MAX_ITEMS) {
-      const oldest = this.items.keys().next().value;
+  // Dentro e fora caem os mesmos itens, só muda a frequência: o que mudar aqui
+  // (um tema novo, um item novo) vale para as duas salas.
+  spawnIn(room) {
+    const inRoom = [...this.items.values()].filter((i) => i.room === room);
+    if (inRoom.length >= MAX_ITEMS) {
+      const oldest = inRoom[0].id;
       this.items.delete(oldest);
       this.broadcast({ t: "gone", id: oldest });
     }
-    const item = { id: this.nextId++, ...freeSpot(), gold: Math.random() < this.goldChance };
+    const item = { id: this.nextId++, ...freeSpot(Math.random, room), room, gold: Math.random() < this.goldChance };
     this.items.set(item.id, item);
     this.broadcast({ t: "item", item });
   }
@@ -344,6 +427,7 @@ export class Sala extends DurableObject {
       // Se duas capivaras chegarem no mesmo passo, leva a que estiver mais perto.
       let winner = null, best = PICK_R;
       for (const p of players) {
+        if (p.room !== item.room) continue;
         const d = Math.hypot(p.x - item.x, p.y - item.y);
         if (d < best) { best = d; winner = p; }
       }
@@ -369,7 +453,7 @@ export class Sala extends DurableObject {
   }
 
   roster() {
-    return this.players().map(({ id, name, x, y, dir }) => ({ id, name, x, y, dir }));
+    return this.players().map(({ id, name, x, y, dir, room }) => ({ id, name, x, y, dir, room }));
   }
 
   broadcastBoard() {

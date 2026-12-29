@@ -1,13 +1,14 @@
 import {
-  WORLD, TICK, OBSTACLES, step, cleanName, cleanChat, NAME_MAX, CHAT_MAX,
+  WORLD, TICK, OBSTACLES, HOUSE_OBSTACLES, OUTSIDE, HOUSE, FRAMES, FRAME_EDGE, CABIN, CHAIR, step, cleanName, cleanChat, NAME_MAX, CHAT_MAX,
 } from "./shared.js";
 import {
-  CAPY, capyFor, PANETONE, PANETONE_GOLD, GODVARA, drawObstacle, makeGround, GLOW, LIGHTS,
+  CAPY, capyFor, PANETONE, PANETONE_GOLD, GODVARA, drawObstacle, drawFrame, drawWindow, drawAircon, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
 } from "./art.js";
 
 const $ = (id) => document.getElementById(id);
 const game = $("game"), view = $("view"), joinForm = $("join"), nameInput = $("name");
 const chat = $("chat"), sayInput = $("say"), talk = $("talk");
+const photoBox = $("photo"), photoFile = $("photoFile");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 const TICK_MS = TICK * 1000;
@@ -18,12 +19,13 @@ const INK = "#1a1420";
 
 let ws = null, wanted = null, retry = 0, retryTimer = 0;
 let myId = null;
-const players = new Map(); // id -> { name, art, x, y, dir, moving, snaps }
-const items = new Map(); // id -> { x, y, gold, born }
+const players = new Map(); // id -> { name, art, x, y, room, dir, moving, snaps }
+const items = new Map(); // id -> { x, y, room, gold, born }
+const photos = new Map(); // moldura -> { v, by, img }
 let popups = [];
 
 // Previsão local: posição já simulada e comandos que o servidor ainda não confirmou.
-const me = { x: 0, y: 0, px: 0, py: 0, ex: 0, ey: 0, dir: 0 };
+const me = { x: 0, y: 0, px: 0, py: 0, ex: 0, ey: 0, dir: 0, room: OUTSIDE };
 let seq = 0, history = [], sentX = 0, sentY = 0;
 let clock = null; // diferença estimada entre o relógio local e os passos do servidor
 
@@ -64,6 +66,7 @@ function resetWorld() {
   closeChat();
   talk.hidden = true;
   hideGod();
+  photoBox.close();
   myId = null;
   players.clear();
   items.clear();
@@ -80,7 +83,7 @@ function receive(m) {
       setPlayers(m.players);
       for (const it of m.items) items.set(it.id, { ...it, born: -1e9 });
       const p = players.get(myId);
-      Object.assign(me, { x: p.x, y: p.y, px: p.x, py: p.y, ex: 0, ey: 0, dir: 0 });
+      Object.assign(me, { x: p.x, y: p.y, px: p.x, py: p.y, ex: 0, ey: 0, dir: 0, room: p.room ?? OUTSIDE });
       seq = 0; sentX = 0; sentY = 0;
       history = [{ seq: 0, dx: 0, dy: 0, ticks: 0 }];
       joinForm.hidden = true;
@@ -101,7 +104,7 @@ function receive(m) {
     case "got": {
       const it = items.get(m.id);
       items.delete(m.id);
-      if (it) popups.push({ x: it.x, y: it.y - 18, text: `+${m.pts}`, gold: m.gold, mine: m.by === myId, born: performance.now() });
+      if (it) popups.push({ room: it.room ?? OUTSIDE, x: it.x, y: it.y - 18, text: `+${m.pts}`, gold: m.gold, mine: m.by === myId, born: performance.now() });
       if (m.gold) {
         const who = m.by === myId ? "Você pegou" : `${players.get(m.by)?.name ?? "Alguém"} pegou`;
         toast(`${who} o panetone de ouro!`, 3500);
@@ -115,6 +118,7 @@ function receive(m) {
       break;
     }
     case "board": drawBoard(m.rows); break;
+    case "photos": setPhotos(m.list); break;
     case "god": showGod(m.text); break;
     case "reload":
       // Guarda o nome só para esta aba, para voltar direto ao jogo.
@@ -122,6 +126,20 @@ function receive(m) {
       location.reload();
       break;
   }
+}
+
+function setPhotos(list) {
+  const old = new Map(photos);
+  photos.clear();
+  for (const p of list) {
+    let { img, v } = old.get(p.frame) ?? {};
+    if (v !== p.v) {
+      img = new Image();
+      img.src = `/fotos/${p.frame}?v=${p.v}`;
+    }
+    photos.set(p.frame, { ...p, img });
+  }
+  if (photoBox.open) fillPhotoBox();
 }
 
 function setPlayers(list) {
@@ -138,19 +156,19 @@ function snapshot(m) {
   clock = clock === null ? offset : Math.min(clock + 0.3, offset);
   if (offset - clock > 500) clock = offset;
 
-  for (const [id, x, y, dir, moving, ackSeq, ackTicks] of m.p) {
-    if (id === myId) { reconcile(x, y, ackSeq, ackTicks); continue; }
+  for (const [id, x, y, dir, moving, ackSeq, ackTicks, room = OUTSIDE] of m.p) {
+    if (id === myId) { reconcile(x, y, room, ackSeq, ackTicks); continue; }
     const p = players.get(id);
     if (!p) continue;
-    p.snaps.push({ n: m.n, x, y, dir, moving });
+    p.snaps.push({ n: m.n, x, y, room, dir, moving });
     if (p.snaps.length > 20) p.snaps.shift();
   }
 }
 
 /** Parte da posição oficial e refaz os comandos que o servidor ainda não processou. */
-function reconcile(x, y, ackSeq, ackTicks) {
+function reconcile(x, y, room, ackSeq, ackTicks) {
   while (history.length > 1 && history[0].seq < ackSeq) history.shift();
-  const fixed = { x, y };
+  const fixed = { x, y, room };
   for (const h of history) {
     let n = h.ticks;
     if (h.seq === ackSeq) {
@@ -159,10 +177,20 @@ function reconcile(x, y, ackSeq, ackTicks) {
     }
     if (h.dx || h.dy) for (let i = 0; i < n; i++) step(fixed, h.dx, h.dy);
   }
+  if (fixed.room !== me.room) {
+    Object.assign(me, fixed);
+    return arrive();
+  }
   const dx = fixed.x - me.x, dy = fixed.y - me.y;
   me.x += dx; me.y += dy; me.px += dx; me.py += dy;
   // A diferença some suavemente na tela em vez de dar um tranco.
   if (Math.hypot(dx, dy) < 60) { me.ex -= dx; me.ey -= dy; }
+}
+
+/** Trocou de sala: aparece direto no destino, sem deslizar pela tela. */
+function arrive() {
+  me.px = me.x; me.py = me.y;
+  me.ex = me.ey = 0;
 }
 
 setInterval(() => send({ t: "ping" }), 15000);
@@ -177,6 +205,7 @@ const held = new Set();
 let drag = null;
 
 addEventListener("keydown", (e) => {
+  if (photoBox.open) return;
   if (!chat.hidden) return; // digitando: as letras não movem a capivara
   if (e.key === "Enter" && !e.repeat && myId !== null) {
     e.preventDefault();
@@ -197,8 +226,8 @@ document.addEventListener("visibilitychange", () => {
 
 const stick = $("stick"), knob = stick.firstElementChild;
 game.addEventListener("pointerdown", (e) => {
-  if (!joinForm.hidden || drag || e.button || e.target.closest(".board, .chat")) return;
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+  if (!joinForm.hidden || drag || e.button || e.target.closest(".board, .chat, .photo")) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, moved: false };
   game.setPointerCapture(e.pointerId);
   stick.style.left = `${e.clientX}px`;
   stick.style.top = `${e.clientY}px`;
@@ -206,9 +235,11 @@ game.addEventListener("pointerdown", (e) => {
   stick.hidden = false;
 });
 game.addEventListener("pointermove", (e) => {
+  if (!drag) view.classList.toggle("can-click", !!petAt(e) || frameAt(e) >= 0);
   if (e.pointerId !== drag?.id) return;
   const x = e.clientX - drag.x, y = e.clientY - drag.y, d = Math.hypot(x, y);
   if (d < 8) { drag.dx = drag.dy = 0; } else {
+    drag.moved = true;
     // 16 direções bastam e evitam mandar uma mensagem a cada pixel
     const a = Math.round(Math.atan2(y, x) / (Math.PI / 8)) * (Math.PI / 8);
     drag.dx = Math.cos(a); drag.dy = Math.sin(a);
@@ -221,8 +252,38 @@ function endDrag(e) {
   drag = null;
   stick.hidden = true;
 }
-game.addEventListener("pointerup", endDrag);
+game.addEventListener("pointerup", (e) => {
+  // Toque sem arrastar: o bichinho fala, ou a moldura abre a foto.
+  const tapped = e.pointerId === drag?.id && !drag.moved;
+  endDrag(e);
+  const pet = tapped && petAt(e);
+  if (pet) { pet.until = performance.now() + 1400; return; }
+  const frame = tapped ? frameAt(e) : -1;
+  if (frame >= 0) openPhoto(frame);
+});
 game.addEventListener("pointercancel", endDrag);
+
+/** Ponto do mapa embaixo do ponteiro, ou null fora do quarto. */
+function pointInHouse(e) {
+  if (myId === null || me.room !== HOUSE) return null;
+  const r = view.getBoundingClientRect();
+  return { x: ((e.clientX - r.left) / r.width) * WORLD.w, y: ((e.clientY - r.top) / r.height) * WORLD.h };
+}
+const over = (p, b) => p && p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
+
+/** Número da moldura embaixo do ponteiro, ou -1. */
+const frameAt = (e) => { const p = pointInHouse(e); return FRAMES.findIndex((f) => over(p, f)); };
+
+// Bichinhos do quarto: clicar em um faz ele falar, só na tela de quem clicou.
+const bed = HOUSE_OBSTACLES.find((o) => o.type === "petBed"), bird = HOUSE_OBSTACLES.find((o) => o.type === "bird");
+const tank = HOUSE_OBSTACLES.find((o) => o.type === "aquarium");
+const pets = [
+  { text: "Miau!", x: bed.x - 20, y: bed.y - 20, w: 19, h: 22, mouth: bed.x - 13 },
+  { text: "Au au!", x: bed.x - 1, y: bed.y - 22, w: 21, h: 24, mouth: bed.x + 6 },
+  { text: "Glub glub!", x: tank.x - 14, y: tank.y - 34, w: 28, h: 22, mouth: tank.x },
+  { text: "Piu piu!", x: bird.x - 10, y: bird.y - 15, w: 20, h: 18, mouth: bird.x - 2 },
+];
+const petAt = (e) => { const p = pointInHouse(e); return pets.find((b) => over(p, b)); };
 
 function direction() {
   if (drag) return [drag.dx, drag.dy];
@@ -248,7 +309,9 @@ function localTick() {
   me.px = me.x; me.py = me.y;
   const h = history[history.length - 1];
   h.ticks++;
+  const { room } = me;
   step(me, h.dx, h.dy);
+  if (me.room !== room) arrive();
 }
 
 // ---------- desenho ----------
@@ -258,7 +321,7 @@ low.width = WORLD.w;
 low.height = WORLD.h;
 const lg = low.getContext("2d");
 const vg = view.getContext("2d");
-const ground = makeGround();
+const ground = makeGround(), house = makeHouse();
 let scale = 1, cssScale = 1;
 
 // A tela interna é sempre um múltiplo inteiro do mapa: pixels do mesmo tamanho.
@@ -284,8 +347,9 @@ function interpolate(p, now) {
   while (i > 0 && s[i].n > n) i--;
   const a = s[i], b = s[i + 1];
   p.dir = a.dir;
+  p.room = a.room;
   p.moving = !!a.moving;
-  if (!b) { p.x = a.x; p.y = a.y; return; }
+  if (!b || b.room !== a.room) { p.x = a.x; p.y = a.y; return; }
   // Parado não gera pacotes: o trecho só dura os últimos passos antes de `b`.
   const from = Math.max(a.n, b.n - 2);
   const t = Math.max(0, Math.min(1, (n - from) / (b.n - from)));
@@ -301,7 +365,17 @@ function shadow(x, y, rx, ry) {
   }
 }
 
+/** Parada na cadeira do home office: senta de frente para o computador. */
+const working = (p) => p.room === HOUSE && !p.moving && Math.abs(p.x - CHAIR.x) < 11 && Math.abs(p.y - CHAIR.y) < 9;
+/** Sentada, a capivara fica mais alta: o nome sobe junto. */
+const nameY = (p) => (working(p) ? CHAIR.y - 45 : p.y - 37);
+
 function drawPlayer(p, time) {
+  if (working(p)) {
+    const typing = !calm.matches && Math.floor(time * 5) % 4 === 0 ? 1 : 0;
+    lg.drawImage(p.art[1][0], CHAIR.x - CAPY.footX, CHAIR.y - 7 - CAPY.footY + typing);
+    return;
+  }
   const frame = p.moving ? [1, 0, 2, 0][Math.floor((time + p.id * 0.37) * 9) % 4] : 0;
   shadow(p.x, p.y, 12, 4);
   lg.drawImage(p.art[p.dir][frame], Math.round(p.x) - CAPY.footX, Math.round(p.y) - CAPY.footY + 2);
@@ -340,6 +414,30 @@ function label(text, x, y, color, sizeCss) {
   vg.fillText(text, cx, cy);
 }
 
+/**
+ * Nomes de quem está dentro da casinha, empilhados no telhado. O verde e a
+ * casinha ao lado diferenciam de quem só está escondido atrás dela. Todo tema
+ * precisa manter este aviso: é como se sabe que tem gente lá dentro.
+ */
+function insideNames(list, sizeCss) {
+  const line = (sizeCss * 1.25) / cssScale; // altura de uma linha, em pixels do mapa
+  const gap = Math.min(line, (CABIN.h * 0.75) / list.length); // muita gente: amontoa
+  list.forEach((p, i) => {
+    const y = CABIN.y - CABIN.h + 9 + i * gap;
+    label(p.name, CABIN.x + 5, y, "#8dff9a", sizeCss);
+    const u = Math.max(1, Math.round((sizeCss * scale) / cssScale / 9)); // 1 pixel do ícone
+    const x = Math.round((CABIN.x + 5) * scale - vg.measureText(p.name).width / 2 - u * 11);
+    const top = Math.round(y * scale) - u * 8;
+    for (const [grow, color] of [[u, INK], [0, "#8dff9a"]]) {
+      vg.fillStyle = color;
+      for (let r = 0; r < 4; r++) vg.fillRect(x + (3 - r) * u - grow, top + r * u - grow, (r * 2 + 2) * u + grow * 2, u + grow * 2);
+      vg.fillRect(x + u - grow, top + 4 * u - grow, 6 * u + grow * 2, 4 * u + grow * 2);
+    }
+    vg.fillStyle = INK;
+    vg.fillRect(x + 3 * u, top + 5 * u, 2 * u, 3 * u);
+  });
+}
+
 /** Quebra o texto em linhas; palavras maiores que a linha são cortadas. */
 function wrap(text, max) {
   const lines = [];
@@ -361,7 +459,8 @@ function wrap(text, max) {
   return lines;
 }
 
-function bubble(p, sizeCss) {
+/** Balão de fala; `steps` é o tamanho do rabicho, em pixels do mapa. */
+function bubble(p, sizeCss, steps = 4) {
   const px = Math.round((sizeCss * scale) / cssScale), u = scale; // u: 1 pixel do mapa
   vg.font = `600 ${px}px "Trebuchet MS", system-ui, sans-serif`;
   vg.textAlign = "center";
@@ -373,7 +472,7 @@ function bubble(p, sizeCss) {
   const cx = p.x * scale;
   const x = Math.round(Math.max(u, Math.min(view.width - w - u, cx - w / 2)));
   // Acima do nome; sem espaço no topo do mapa, vai para baixo da capivara.
-  const tail = 5 * u, above = (p.y - 38) * scale - px - tail - h;
+  const tail = (steps + 1) * u, above = (nameY(p) - 1) * scale - px - tail - h;
   const below = above < u;
   const y = Math.round(below ? p.y * scale + 4 * u + tail : above);
 
@@ -386,8 +485,8 @@ function bubble(p, sizeCss) {
   box(0, "#fffaf0");
   // rabicho em degraus de pixel, apontando para quem fala
   const tx = Math.max(x + 6 * u, Math.min(x + w - 6 * u, cx));
-  for (let i = 0; i < 4; i++) {
-    const ty = below ? y - (i + 1) * u : y + h + i * u, half = (4 - i) * u;
+  for (let i = 0; i < steps; i++) {
+    const ty = below ? y - (i + 1) * u : y + h + i * u, half = (steps - i) * u;
     vg.fillStyle = INK;
     vg.fillRect(tx - half - u, ty, (half + u) * 2, u);
     vg.fillStyle = "#fffaf0";
@@ -395,6 +494,18 @@ function bubble(p, sizeCss) {
   }
   vg.fillStyle = INK;
   lines.forEach((l, i) => vg.fillText(l, x + w / 2, y + pad * 0.7 + lh * (i + 0.5)));
+}
+
+/** As fotos vão direto na tela final, para não virarem um borrão de pixels. */
+function drawPhotos() {
+  vg.imageSmoothingEnabled = true;
+  vg.imageSmoothingQuality = "high";
+  for (const [i, { img }] of photos) {
+    const f = FRAMES[i];
+    if (!f || !img.complete || !img.naturalWidth) continue;
+    const e = FRAME_EDGE;
+    vg.drawImage(img, (f.x + e) * scale, (f.y + e) * scale, (f.w - e * 2) * scale, (f.h - e * 2) * scale);
+  }
 }
 
 let last = performance.now(), acc = 0;
@@ -414,29 +525,42 @@ function frame(now) {
       p.x = me.px + (me.x - me.px) * k + me.ex;
       p.y = me.py + (me.y - me.py) * k + me.ey;
       p.dir = me.dir;
+      p.room = me.room;
       p.moving = !!(sentX || sentY);
     }
   }
 
-  lg.drawImage(ground, 0, 0);
+  const calmTime = calm.matches ? 0 : time; // para quem pediu menos movimento
+  // Cada um vê só a sala em que está.
+  const room = myId === null ? OUTSIDE : me.room, inside = room === HOUSE;
+  const here = [...players.values()].filter((p) => (p.room ?? OUTSIDE) === room);
+  const visible = [...items.values()].filter((it) => (it.room ?? OUTSIDE) === room);
+
+  lg.drawImage(inside ? house : ground, 0, 0);
+  if (inside) {
+    const d = new Date(); // hora do computador de quem joga
+    drawWindow(lg, d.getHours() + d.getMinutes() / 60, calmTime);
+    drawAircon(lg, calmTime);
+  }
   // Quem está mais embaixo no mapa aparece na frente.
   const scene = [
-    ...OBSTACLES.map((o) => ({ y: o.y, draw: () => drawObstacle(lg, o, time) })),
-    ...[...items.values()].map((it) => ({ y: it.y, draw: () => drawItem(it, now) })),
-    ...[...players.values()].map((p) => ({ y: p.y, draw: () => drawPlayer(p, time) })),
+    ...(inside ? HOUSE_OBSTACLES : OBSTACLES).map((o) => ({ y: o.z ?? o.y, draw: () => drawObstacle(lg, o, o.type === "tree" ? time : calmTime) })),
+    ...(inside ? FRAMES.map((f, i) => ({ y: 0, draw: () => drawFrame(lg, f, i, photos.has(i)) })) : []),
+    ...visible.map((it) => ({ y: it.y, draw: () => drawItem(it, now) })),
+    ...here.map((p) => ({ y: working(p) ? CHAIR.y : p.y, draw: () => drawPlayer(p, time) })),
   ].sort((a, b) => a.y - b.y);
   for (const s of scene) s.draw();
 
-  lg.globalCompositeOperation = "multiply"; // fim de tarde
-  lg.fillStyle = "#ccd0ec";
+  lg.globalCompositeOperation = "multiply"; // fim de tarde; dentro, luz de abajur
+  lg.fillStyle = inside ? "#f6e4d6" : "#ccd0ec";
   lg.fillRect(0, 0, WORLD.w, WORLD.h);
   lg.globalCompositeOperation = "overlay";
   const glow = (x, y, r) => lg.drawImage(GLOW, x - r, y - r, r * 2, r * 2);
-  LIGHTS.forEach(([x, y, r], i) => glow(x, y, r + (calm.matches ? 0 : Math.sin(time * 3 + i * 2) * 1.5)));
-  for (const it of items.values()) if (it.gold) glow(it.x, it.y - 9, 34);
+  (inside ? HOUSE_LIGHTS : LIGHTS).forEach(([x, y, r], i) => glow(x, y, r + (calm.matches ? 0 : Math.sin(time * 3 + i * 2) * 1.5)));
+  for (const it of visible) if (it.gold) glow(it.x, it.y - 9, 34);
   lg.globalCompositeOperation = "source-over";
 
-  if (!calm.matches) {
+  if (!calm.matches && !inside) {
     lg.fillStyle = "#ffffff";
     for (const f of flakes) {
       f.y += (f.v * dt) / 1000;
@@ -448,19 +572,30 @@ function frame(now) {
   vg.imageSmoothingEnabled = false;
   vg.drawImage(low, 0, 0, view.width, view.height);
 
+  if (inside) drawPhotos();
+
   const size = Math.max(11, Math.min(17, 11 * cssScale));
-  for (const [id, p] of players) if (id !== myId) label(p.name, p.x, p.y - 37, "#ffffff", size);
+  for (const p of here) if (p.id !== myId) label(p.name, p.x, nameY(p), "#ffffff", size);
+  if (!inside) insideNames([...players.values()].filter((p) => p.room === HOUSE), size);
   const mine = players.get(myId);
-  if (mine) label(mine.name, mine.x, mine.y - 37, "#ffd84d", size);
+  if (mine) label(mine.name, mine.x, nameY(mine), "#ffd84d", size);
 
   for (const p of players.values()) {
     if (!p.say) continue;
     if (now > p.say.until) p.say = null;
-    else bubble(p, size);
+    else if (here.includes(p)) bubble(p, size);
+  }
+
+  for (const pet of inside ? pets : []) {
+    // Balão pequeno, para não atrapalhar o jogo. `bubble` deixa espaço para o
+    // nome; os bichinhos não têm, então desconta.
+    const small = Math.max(8, size * 0.65);
+    if (now < pet.until) bubble({ x: pet.mouth, y: pet.y + 39 + small / cssScale, say: pet }, small, 2);
   }
 
   popups = popups.filter((p) => now - p.born < 1000);
   for (const p of popups) {
+    if (p.room !== room) continue;
     const t = (now - p.born) / 1000;
     vg.globalAlpha = Math.min(1, 2.5 * (1 - t));
     label(p.text, p.x, p.y - t * 22, p.gold || p.mine ? "#ffd84d" : "#ffffff", size * (p.gold ? 2 : 1.4));
@@ -530,6 +665,68 @@ sayInput.addEventListener("keydown", (e) => {
 // Clicou fora: volta a andar, e o rascunho espera o próximo Enter.
 sayInput.addEventListener("blur", () => { chat.hidden = true; });
 talk.addEventListener("click", openChat);
+
+let openFrame = -1;
+function openPhoto(frame) {
+  letGo();
+  openFrame = frame;
+  $("photoError").textContent = "";
+  fillPhotoBox();
+  photoBox.showModal();
+}
+function fillPhotoBox() {
+  const p = photos.get(openFrame);
+  $("photoTitle").textContent = p ? `Foto de ${p.by}` : "Moldura vazia";
+  $("photoText").textContent = p
+    ? "Qualquer pessoa na casinha pode trocar ou tirar esta foto."
+    : "Todo mundo que entrar na casinha vê a foto que você puser aqui, e pode trocar.";
+  $("photoImg").hidden = !p;
+  if (p) { $("photoImg").src = p.img.src; $("photoImg").alt = `Foto de ${p.by}`; }
+  $("photoPick").textContent = p ? "Trocar foto" : "Escolher foto";
+  $("photoRemove").hidden = !p;
+}
+
+/** Corta no formato da moldura e reduz. Redesenhar também apaga o GPS e outros dados do arquivo. */
+async function shrink(file, frame) {
+  const f = FRAMES[frame], ratio = (f.w - FRAME_EDGE * 2) / (f.h - FRAME_EDGE * 2);
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const w = Math.min(bmp.width, bmp.height * ratio), h = w / ratio;
+  const c = document.createElement("canvas");
+  c.width = Math.round(ratio >= 1 ? 480 : 480 * ratio);
+  c.height = Math.round(ratio >= 1 ? 480 / ratio : 480);
+  const g = c.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.fillStyle = "#fff6e3"; // fundo para imagens transparentes
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, (bmp.width - w) / 2, (bmp.height - h) / 2, w, h, 0, 0, c.width, c.height);
+  return new Promise((done, fail) => c.toBlob((b) => (b ? done(b) : fail()), "image/jpeg", 0.82));
+}
+
+async function changePhoto(method, file) {
+  const frame = openFrame, buttons = [$("photoPick"), $("photoRemove")];
+  $("photoError").textContent = "";
+  for (const b of buttons) b.disabled = true;
+  try {
+    const body = file && await shrink(file, frame)
+      .catch(() => { throw new Error("Não deu para abrir essa imagem. Tente uma foto JPG ou PNG."); });
+    const res = await fetch(`/fotos/${frame}`, { method, body, headers: { "x-capivara-id": device } })
+      .catch(() => { throw new Error("Sem conexão com o servidor. Tente de novo."); });
+    if (!res.ok) throw new Error(await res.text());
+    photoBox.close();
+  } catch (e) {
+    $("photoError").textContent = e.message;
+  } finally {
+    for (const b of buttons) b.disabled = false;
+  }
+}
+$("photoPick").addEventListener("click", () => photoFile.click());
+photoFile.addEventListener("change", () => {
+  const [file] = photoFile.files;
+  photoFile.value = ""; // permite escolher o mesmo arquivo de novo
+  if (file) changePhoto("PUT", file);
+});
+$("photoRemove").addEventListener("click", () => changePhoto("DELETE"));
+$("photoClose").addEventListener("click", () => photoBox.close());
 
 function showJoin(error = "") {
   letGo();

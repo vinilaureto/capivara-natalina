@@ -24,7 +24,7 @@ Na primeira vez, confirme a criação da tabela do banco local. Depois abra <htt
 
 ## Como jogar
 
-Ande com as setas ou WASD; no celular, arraste o dedo. O panetone comum vale 1 ponto e o de ouro, raro, vale 10. Enter abre o chat: a fala aparece como balão sobre a capivara e não fica salva.
+Ande com as setas ou WASD; no celular, arraste o dedo. O panetone comum vale 1 ponto e o de ouro, raro, vale 10. A porta da casinha leva a um quarto, onde também cai panetone, com menos frequência, quando há alguém dentro; para sair, desça pelo capacho. Enter abre o chat: a fala aparece como balão sobre a capivara e não fica salva.
 
 O nome identifica a pontuação: quem volta com o mesmo nome continua de onde parou. Não há senha, então um nome que não esteja jogando pode ser usado por qualquer pessoa.
 
@@ -44,6 +44,25 @@ O jogo roda em um [Worker](https://developers.cloudflare.com/workers/) da Cloudf
 
 O placar oficial fica no SQLite do Durable Object `Sala`, e o D1 guarda uma cópia. Cada mudança entra numa fila salva e chega ao D1 em cerca de 2 segundos; se o D1 falhar, a sala tenta de novo a cada 30 segundos.
 
+## Fotos na parede do quarto
+
+Dentro da casinha, clique em uma moldura para pôr uma foto do seu computador. Todos os jogadores veem a foto, e qualquer pessoa dentro do quarto pode trocar ou tirar qualquer uma. O navegador corta e reduz a imagem antes de enviar, o que também apaga dados como a localização. As fotos ficam no SQLite da `Sala` (tabela `quadros`), sem cópia no D1.
+
+## Mudar o tema do mapa
+
+O lado de fora muda com a época: agora é Natal, depois pode ser verão. A casinha é a parte fixa: **todo tema precisa ter uma casinha em um canto do mapa, com a porta que leva ao quarto e os nomes de quem está dentro em cima dela**. Ao trocar o tema:
+
+- **Pode mudar:** o chão, os outros objetos, as cores e o desenho da casinha, e o canto em que ela fica.
+- **Não mude:** o objeto `CABIN` precisa continuar em `OBSTACLES`, e as portas (`DOORS`) precisam continuar funcionando, em `public/shared.js`.
+- **Mantenha o aviso de quem está dentro:** os nomes aparecem no telhado em verde, com uma casinha ao lado (`insideNames`, em `public/game.js`). O visual pode mudar, mas precisa continuar diferente do nome de quem só está escondido atrás da casinha.
+- **No desenho:** a porta fica no centro da parede de baixo da casinha. Deixe livre o chão em frente a ela.
+
+A porta é calculada a partir de `CABIN`, então ela acompanha a casinha se você mudar `x` e `y`. O `npm test` falha se a casinha sumir ou se a porta parar de funcionar.
+
+O quarto é o mesmo em todos os temas, então não ponha nele enfeites de época. **O que cai do lado de fora é o que cai no quarto**, com os mesmos pontos e a mesma raridade: `spawnIn`, em `src/index.js`, serve às duas salas. Só a frequência muda: a cada 5 segundos fora (`SPAWN_MS`) e a cada 10 no quarto (`HOUSE_SPAWN_MS`), em `public/shared.js`. Se o tema trocar o panetone por outra coisa, ela vale nos dois lugares.
+
+Os móveis ficam em `HOUSE_OBSTACLES`: os que têm `soft: true` não são sólidos, e a capivara pode se esconder atrás deles. O teste confere se todo panetone do quarto pode ser alcançado. A janela segue a hora do computador de cada jogador (`drawWindow`, em `public/art.js`), quem para na cadeira do computador senta para trabalhar, e clicar no gato, no cachorro, na calopsita ou no aquário faz eles falarem.
+
 ## Tela /admin
 
 Em <http://localhost:8787/admin>. O usuário pode ser qualquer um; a senha é a do seu `.dev.vars`. Sem senha definida, a tela fica desativada. Ela permite:
@@ -51,6 +70,7 @@ Em <http://localhost:8787/admin>. O usuário pode ser qualquer um; a senha é a 
 - ver quem está conectado, com IP e localização aproximada (não são salvos: somem quando a pessoa sai);
 - conferir se o placar já está salvo no D1;
 - mandar uma mensagem como Godvara, a capivara deus, para quem está jogando;
+- ver as fotos da parede do quarto e tirar qualquer uma;
 - recarregar a página de quem está jogando. Cada um volta sozinho, com o mesmo nome e os mesmos pontos.
 
 ## Contribuir

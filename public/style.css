@@ -109,6 +109,18 @@ button:disabled { opacity: .6; cursor: default; }
 .god p { font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
 .god.on + .toast { top: auto; bottom: 5%; }
 
+/* Moldura aberta: ver, pôr, trocar ou tirar a foto */
+.photo { margin: auto; width: min(440px, 100% - 24px); padding: 20px 22px; color: var(--cream); touch-action: auto; }
+.photo::backdrop { background: #0d1a16b3; }
+.photo img { display: block; max-width: 100%; max-height: 50dvh; margin: 0 auto 12px; border: 6px solid #c98a52; outline: 3px solid #8a5230; }
+.photo p { overflow-wrap: anywhere; }
+.photo .error { color: #ffb3a7; }
+.photo .error:empty { display: none; }
+.photo .row { flex-wrap: wrap; margin-top: 14px; }
+.photo .plain { background: var(--pine-light); box-shadow: none; }
+.photo .plain:hover { background: #35695a; }
+#view.can-click { cursor: pointer; }
+
 .stick {
   position: fixed; z-index: 1; width: 96px; height: 96px; margin: -48px 0 0 -48px;
   border: 3px solid #fff9; border-radius: 50%; pointer-events: none;

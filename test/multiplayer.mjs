@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { cleanName, freeSpot, step, OBSTACLES, PLAYER_R } from "../public/shared.js";
+import { cleanName, freeSpot, step, OBSTACLES, HOUSE_OBSTACLES, HOUSE, OUTSIDE, HOUSE_SPAWN_MS, PLAYER_R } from "../public/shared.js";
 
 const PORT = 8799;
 const ADMIN = "senha-só-do-teste";
@@ -68,7 +68,7 @@ class Bot {
       }
       if (m.t === "item") this.items.set(m.item.id, m.item);
       if (m.t === "got" || m.t === "gone") this.items.delete(m.id);
-      if (m.t === "s") for (const p of m.p) if (p[0] === this.id) [, this.x, this.y] = p;
+      if (m.t === "s") for (const p of m.p) if (p[0] === this.id) [, this.x, this.y, , , , , this.room] = p;
       if (m.t === "board") this.board = m.rows;
     };
   }
@@ -83,14 +83,16 @@ class Bot {
     throw new Error(`não recebeu "${t}"`);
   }
   // Anda até o alvo; se empacar num obstáculo, desvia para um lado aleatório.
-  async walkTo(it) {
+  async walkTo(it, arrived = () => !this.items.has(it.id)) {
     const end = Date.now() + 25000;
-    while (this.items.has(it.id)) {
+    while (!arrived()) {
       assert(Date.now() < end, "não alcançou o panetone");
       const { x, y } = this;
-      this.go(it.x - x, it.y - y);
+      // Entrou na casinha sem querer: sai pelo capacho antes de continuar.
+      if (this.room === HOUSE && it.room !== HOUSE) this.go(Math.abs(320 - x) > 10 ? 320 - x : 0, 304 - y + 1);
+      else this.go(it.x - x, it.y - y);
       await sleep(120);
-      if (this.items.has(it.id) && Math.hypot(this.x - x, this.y - y) < 4) {
+      if (!arrived() && Math.hypot(this.x - x, this.y - y) < 4) {
         const a = Math.random() * 6.28;
         this.go(Math.cos(a), Math.sin(a));
         await sleep(400);
@@ -98,7 +100,41 @@ class Bot {
     }
     this.go(0, 0);
   }
+  /** Segue o caminho calculado: dentro da casinha há móveis demais para ir reto. */
+  async follow(to, done = () => false) {
+    const end = Date.now() + 25000;
+    while (!done() && Math.hypot(this.x - to.x, this.y - to.y) > 8) {
+      assert(Date.now() < end, "ficou presa entre os móveis");
+      const path = route(this, to);
+      assert(path, "não há caminho até o alvo");
+      const next = path[Math.min(2, path.length - 1)];
+      this.go((next.x - this.x) / 8, (next.y - this.y) / 8);
+      await sleep(50);
+    }
+    this.go(0, 0);
+  }
   row(name) { return this.board.find((r) => r.name === name); }
+}
+/** Menor caminho até chegar a `reach` do alvo, na mesma sala; null se for impossível. */
+function route(from, to, reach = 6) {
+  const start = { x: from.x, y: from.y, room: from.room };
+  const id = (p) => `${Math.round(p.x / 4)},${Math.round(p.y / 4)}`;
+  const seen = new Set([id(start)]), queue = [start];
+  for (let p; (p = queue.shift());) {
+    if (Math.hypot(p.x - to.x, p.y - to.y) < reach) {
+      const path = [];
+      for (; p; p = p.prev) path.unshift(p);
+      return path;
+    }
+    for (let a = 0; a < 8; a++) {
+      const n = { x: p.x, y: p.y, room: p.room, prev: p };
+      for (let i = 0; i < 2; i++) step(n, Math.cos((a * Math.PI) / 4), Math.sin((a * Math.PI) / 4));
+      if (n.room !== start.room || seen.has(id(n))) continue;
+      seen.add(id(n));
+      queue.push(n);
+    }
+  }
+  return null;
 }
 const ok = (t) => console.log("ok  ", t);
 
@@ -108,9 +144,40 @@ try {
   for (let i = 0; i < 3000; i++) {
     const p = freeSpot(), a = Math.random() * 6.28;
     for (let k = 0; k < 60; k++) step(p, Math.cos(a), Math.sin(a));
-    for (const o of OBSTACLES) if (o.r) assert(Math.hypot(p.x - o.x, p.y - o.y) > o.r + PLAYER_R - 3, "atravessou " + o.type);
+    for (const o of p.room === HOUSE ? HOUSE_OBSTACLES : OBSTACLES) if (o.r) assert(Math.hypot(p.x - o.x, p.y - o.y) > o.r + PLAYER_R - 3, "atravessou " + o.type);
   }
   ok("nomes limpos e obstáculos sólidos");
+
+  const walk = (p, dx, dy, n) => { for (let i = 0; i < n; i++) step(p, dx, dy); return p; };
+  // A casinha tem que existir em qualquer tema: sem ela não há como entrar no quarto.
+  const cabin = OBSTACLES.find((o) => o.type === "cabin");
+  assert(cabin, "o mapa ficou sem a casinha");
+  const front = { x: cabin.x, y: cabin.y + 38 };
+  const guest = walk({ ...front }, 0, -1, 9);
+  assert.equal(guest.room, HOUSE, "não entrou pela porta");
+  assert.equal(walk(guest, 0, 1, 6).room, OUTSIDE, "não saiu pelo capacho");
+  assert.equal(walk(guest, 0, 1, 10).room, OUTSIDE, "voltou para dentro sozinha");
+  assert.notEqual(walk({ x: cabin.x - 28, y: front.y }, 0, -1, 30).room, HOUSE, "entrou pela parede");
+  assert.notEqual(walk({ x: cabin.x, y: cabin.y - 52 }, 0, -1, 30).room, HOUSE, "entrou por trás da casa");
+  assert.notEqual(walk({ x: cabin.x + 32, y: cabin.y + PLAYER_R }, -Math.SQRT1_2, -Math.SQRT1_2, 40).room, HOUSE, "entrou só de raspar na parede");
+  // De qualquer lugar do mapa dá para chegar à porta, e quem sai não fica preso.
+  const door = { ...front, room: OUTSIDE };
+  for (let i = 0; i < 40; i++) {
+    const spot = { ...freeSpot(), room: OUTSIDE };
+    assert(route(spot, door), `a casinha ficou inacessível a partir de ${spot.x},${spot.y}`);
+    assert(route(door, spot, 14), `quem sai da casinha não chega a ${spot.x},${spot.y}`);
+  }
+
+  // Todo panetone do quarto precisa ser alcançável e não cair em cima dos móveis.
+  const inside = { x: 320, y: 290, room: HOUSE };
+  for (let i = 0; i < 60; i++) {
+    const spot = freeSpot(Math.random, HOUSE);
+    assert(route(inside, spot, 14), `panetone preso no quarto em ${spot.x},${spot.y}`);
+    for (const o of HOUSE_OBSTACLES) if (o.rw) assert(Math.abs(spot.x - o.x) > o.rw / 2 || spot.y > o.y || spot.y < o.y - o.rh, "panetone em cima de " + o.type);
+  }
+  const bed = HOUSE_OBSTACLES.find((o) => o.type === "bedFront");
+  assert(route(inside, { x: bed.x, y: bed.y - 22 }), "não dá para se esconder na cama");
+  ok("a porta da casinha leva ao quarto e o capacho leva de volta");
 
   // De propósito, a primeira partida roda sem a tabela no D1: o jogo tem que seguir.
   await boot(0);
@@ -185,7 +252,81 @@ try {
   assert.deepEqual(wins.map((w) => w.by), bia.log.filter((m) => m.t === "got" && m.id === target.id).map((w) => w.by));
   ok("disputa: só uma leva, e as duas veem a mesma vencedora");
 
-  if (!ana.row("Ana").score) await ana.walkTo([...ana.items.values()][0]);
+  // Pela rede: a sala chega aos outros jogadores no pacote de posição.
+  await ana.walkTo({ id: "porta", ...front }, () => ana.room === HOUSE || Math.hypot(ana.x - front.x, ana.y - front.y) < 5);
+  for (let i = 0; i < 40 && ana.room !== HOUSE; i++) { ana.go((front.x - ana.x) / 40, -1); await sleep(100); }
+  ana.go(0, 0);
+  await sleep(200);
+  assert.equal(ana.room, HOUSE);
+  const seen = bia.log.filter((m) => m.t === "s").at(-1).p.find((p) => p[0] === ana.id);
+  assert.equal(seen[7], HOUSE);
+  assert(!ana.log.some((m) => m.t === "item" && m.item.room === HOUSE && m.at < ana.log.find((s) => s.t === "s" && s.p.some((p) => p[7] === HOUSE)).at), "caiu panetone no quarto vazio");
+  for (let i = 0; i < HOUSE_SPAWN_MS / 100 + 20 && ![...ana.items.values()].some((it) => it.room === HOUSE); i++) await sleep(100);
+  const treat = [...ana.items.values()].find((it) => it.room === HOUSE);
+  assert(treat, "não caiu panetone no quarto");
+  const kind = (it) => Object.keys(it).sort().join();
+  assert.equal(kind(treat), kind([...ana.items.values()].find((it) => it.room === OUTSIDE)), "o item do quarto é diferente do de fora");
+  await ana.follow(treat, () => !ana.items.has(treat.id));
+  await sleep(200);
+  assert.equal(ana.log.find((m) => m.t === "got" && m.id === treat.id).by, ana.id);
+
+  const photo = (method, frame, id, body) => fetch(`http://localhost:${PORT}/fotos/${frame}`, { method, body, headers: { "x-capivara-id": id } });
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  assert.equal((await photo("PUT", 0, "Bia", jpeg)).status, 403, "quem está fora do quarto pôs foto");
+  assert.equal((await photo("PUT", 0, "ninguém".normalize("NFD").replace(/[^a-z]/g, ""), jpeg)).status, 403);
+  assert.equal((await photo("PUT", 999, "Ana", jpeg)).status, 404);
+  assert.equal((await photo("PUT", 0, "Ana", new Uint8Array(200_001))).status, 413);
+  assert.equal((await photo("PUT", 0, "Ana", "<svg onload=alert(1)>")).status, 415);
+  await sleep(2100);
+  assert.equal((await photo("PUT", 0, "Ana", jpeg)).status, 204);
+  assert.equal((await photo("PUT", 1, "Ana", jpeg)).status, 429);
+  await sleep(200);
+  const wall = (b) => b.log.filter((m) => m.t === "photos").at(-1).list;
+  assert.deepEqual(wall(ana), wall(bia));
+  assert.deepEqual([wall(bia)[0].frame, wall(bia)[0].by], [0, "Ana"]);
+  // Qualquer pessoa no quarto troca ou tira a foto de outra; de fora, não.
+  assert.equal((await photo("DELETE", 0, "Bia")).status, 403, "quem está fora do quarto tirou foto");
+  // Caio joga no mesmo navegador da Bia, em outra aba: ela fora, ele dentro.
+  const caio = new Bot("Caio", "Bia");
+  await caio.wait("welcome");
+  await caio.walkTo({ id: "porta", ...front }, () => caio.room === HOUSE || Math.hypot(caio.x - front.x, caio.y - front.y) < 5);
+  for (let i = 0; i < 40 && caio.room !== HOUSE; i++) { caio.go((front.x - caio.x) / 40, -1); await sleep(100); }
+  assert.equal((await photo("PUT", 0, "Bia", jpeg)).status, 204, "não deu para trocar a foto de outra pessoa");
+  await sleep(200);
+  assert.equal(wall(bia)[0].by, "Caio");
+  assert.equal((await photo("DELETE", 0, "Ana")).status, 204, "não deu para tirar a foto de outra pessoa");
+  await sleep(200);
+  assert.equal(wall(bia).length, 0);
+  await sleep(2000);
+  assert.equal((await photo("PUT", 0, "Bia", jpeg)).status, 204);
+  caio.ws.close();
+  const got = await fetch(`http://localhost:${PORT}/fotos/0`);
+  assert.equal(got.headers.get("Content-Type"), "image/jpeg");
+  assert.deepEqual(new Uint8Array(await got.arrayBuffer()), jpeg);
+  assert.equal((await admin(null, "/admin/tirar-foto", { frame: 0 })).status, 401);
+  assert.deepEqual(await (await admin(ADMIN, "/admin/tirar-foto", { frame: 0 })).json(), { removed: true });
+  await sleep(2100);
+  assert.equal(wall(bia).length, 0);
+  assert.equal((await photo("PUT", 2, "Ana", jpeg)).status, 204);
+  ok("fotos: quem está no quarto troca ou tira qualquer uma, e o /admin também tira");
+
+  // Espera o segundo panetone do quarto para medir o intervalo.
+  const drops = () => ana.log.filter((m) => m.t === "item" && m.item.room === HOUSE).map((m) => m.at);
+  for (let i = 0; i < HOUSE_SPAWN_MS / 100 + 20 && drops().length < 2; i++) await sleep(100);
+  const [first, second] = drops();
+  assert(Math.abs(second - first - HOUSE_SPAWN_MS) < 250, `intervalo no quarto: ${second - first}`);
+
+  await ana.follow({ x: 320, y: 292 });
+  for (let i = 0; i < 100 && ana.room === HOUSE; i++) {
+    const off = 320 - ana.x;
+    ana.go(Math.abs(off) > 10 ? off : 0, Math.abs(off) > 10 ? 0 : 1);
+    await sleep(60);
+  }
+  ana.go(0, 0);
+  assert.equal(ana.room, OUTSIDE);
+  ok("casinha: entrar e sair funciona pela rede, e com alguém dentro cai panetone a cada 10s");
+
+  if (!ana.row("Ana").score) await ana.walkTo([...ana.items.values()].find((it) => it.room === OUTSIDE));
   await sleep(200);
   const saved = ana.row("Ana").score;
   assert(saved >= 1);
@@ -220,7 +361,9 @@ try {
   await back.wait("board");
   assert.equal(back.row("ana").score, saved);
   assert(back.row("Bia"), "Bia sumiu do placar");
-  ok("placar sobrevive a reiniciar o servidor");
+  assert.equal((await back.wait("photos")).list[0].frame, 2);
+  assert.equal((await fetch(`http://localhost:${PORT}/fotos/2`)).status, 200);
+  ok("placar e fotos sobrevivem a reiniciar o servidor");
 
   const gold = (await back.wait("item")).item;
   assert.equal(gold.gold, true);

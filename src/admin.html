@@ -38,6 +38,12 @@
     :focus-visible { outline: 3px solid #f3bd4b; outline-offset: 2px; }
     #result { flex-basis: 100%; min-height: 1.45em; color: #f3bd4b; }
     #result.bad { color: #ffb3a7; }
+    h2 { font: 700 22px/1.2 "Pixelify Sans", system-ui, sans-serif; color: #f3bd4b; margin: 24px 0 10px; }
+    #photos { display: flex; flex-wrap: wrap; gap: 12px; }
+    #photos figure { width: 150px; padding: 8px; background: #1c3a31; border: 3px solid #f6ead2; }
+    #photos img { display: block; width: 100%; height: 100px; object-fit: contain; background: #12241f; }
+    #photos figcaption { margin: 6px 0; overflow-wrap: anywhere; }
+    #photos button { width: 100%; }
     .note { margin-top: 14px; color: #a9bfb0; font-size: 15px; max-width: 70ch; }
   </style>
 </head>
@@ -64,6 +70,9 @@
       </table>
     </div>
     <p class="note">A localização é estimada pelo IP: costuma acertar o país, mas a cidade pode ser a do provedor. Em rede móvel ou VPN, pode ficar longe do lugar real.</p>
+    <h2>Fotos na parede do quarto</h2>
+    <p id="noPhotos">Nenhuma foto na parede.</p>
+    <div id="photos"></div>
   </main>
   <script>
     const $ = (id) => document.getElementById(id);
@@ -89,6 +98,33 @@
       return td;
     }
 
+    let shown = "";
+    function drawPhotos(list) {
+      // Só redesenha quando muda, para não recarregar as imagens a cada 4 segundos.
+      if (JSON.stringify(list) === shown) return;
+      shown = JSON.stringify(list);
+      $("noPhotos").hidden = list.length > 0;
+      $("photos").replaceChildren(...list.map((p) => {
+        const fig = document.createElement("figure"), img = new Image(), button = document.createElement("button");
+        img.src = `${location.origin}/fotos/${p.frame}?v=${p.v}`;
+        img.alt = `Foto na moldura ${p.frame + 1}`;
+        button.textContent = "Tirar foto";
+        button.addEventListener("click", async () => {
+          if (!confirm(`Tirar da parede a foto de ${p.by}? Ela é apagada e não dá para desfazer.`)) return;
+          button.disabled = true;
+          const res = await fetch(`${location.origin}/admin/tirar-foto`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ frame: p.frame }),
+          }).catch(() => null);
+          button.disabled = false;
+          $("result").className = res?.ok ? "" : "bad";
+          $("result").textContent = res?.ok ? "Foto tirada da parede." : "Não deu para tirar a foto. Tente de novo.";
+          refresh();
+        });
+        fig.append(img, Object.assign(document.createElement("figcaption"), { textContent: `De ${p.by}` }), button);
+        return fig;
+      }));
+    }
+
     async function refresh() {
       if (document.hidden) return;
       const status = $("status");
@@ -97,7 +133,8 @@
         const res = await fetch(`${location.origin}/admin/conectados`)
           .catch(() => { throw new Error("Sem conexão com o servidor. Tentando de novo..."); });
         if (!res.ok) throw new Error(res.status === 401 ? "Senha recusada. Recarregue a página." : await res.text());
-        const { connections: list, pending } = await res.json();
+        const { connections: list, pending, photos } = await res.json();
+        drawPhotos(photos);
         $("saved").textContent = pending === 0 ? "Placar todo salvo no D1."
           : `${pending} ${pending === 1 ? "jogador espera" : "jogadores esperam"} para ser ${pending === 1 ? "salvo" : "salvos"} no D1.`;
         list.sort((a, b) => a.since - b.since);

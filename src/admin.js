@@ -29,13 +29,17 @@ export async function handleAdmin(request, env, sala) {
   }
   const json = (data) => Response.json(data, { headers: HEADERS });
   if (path === "/admin/conectados") return json(await sala.status());
-  if (path === "/admin/mensagem" || path === "/admin/atualizar") {
+  if (path === "/admin/mensagem" || path === "/admin/atualizar" || path === "/admin/tirar-foto") {
     if (request.method !== "POST") return reply("Use POST.", 405, { Allow: "POST" });
     // O navegador manda a senha sozinho até em pedidos vindos de outros sites. Exigir
     // JSON barra esses pedidos: de outra origem, ele depende de uma permissão que não damos.
     if (!/^application\/json\b/i.test(request.headers.get("Content-Type") ?? "")) return reply("Esperava JSON.", 415);
     if (path === "/admin/atualizar") return json({ sent: await sala.reloadAll() });
     const body = await request.json().catch(() => null);
+    if (path === "/admin/tirar-foto") {
+      if (!Number.isInteger(body?.frame)) return reply("Diga qual moldura.", 400);
+      return json({ removed: await sala.removePhoto(body.frame) });
+    }
     const sent = await sala.godSays(typeof body?.text === "string" ? body.text : "");
     return sent === null ? reply("Escreva uma mensagem.", 400) : json({ sent });
   }
