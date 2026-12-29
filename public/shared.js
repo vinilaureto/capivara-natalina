@@ -98,6 +98,8 @@ export const SNOWMAN = OBSTACLES.find((o) => o.type === "snowman");
 const HOUSE_BOUNDS = { x0: 98, x1: 542, y0: 128, y1: 304 };
 const plant = (x, y, soft) => ({ type: "plant", x, y, r: 6, w: 24, h: 36, soft });
 const stool = (x, y) => ({ type: "stool", x, y, r: 5, w: 16, h: 18 });
+// Poltrona ao lado do cesto: quem para nela senta e faz crochê.
+export const SOFA = { x: 196, y: 208 };
 export const CHAIR = { x: 146, y: 297 };
 export const HOUSE_OBSTACLES = [
   { type: "bedBack", x: 122, y: 198, z: 0, w: 46, h: 72, soft: true },
@@ -120,7 +122,8 @@ export const HOUSE_OBSTACLES = [
   // caminha do gato e do shih tzu, entre a sala e a cozinha
   { type: "petBed", x: 334, y: 208, rw: 32, rh: 10, w: 38, h: 22 },
   { type: "coffeeTable", x: 262, y: 224, rw: 36, rh: 14, w: 42, h: 32 },
-  { type: "armchair", x: 196, y: 208, rw: 32, rh: 16, w: 40, h: 42 },
+  { type: "armchair", ...SOFA, z: 188, w: 40, h: 42, soft: true },
+  { type: "armchairFront", ...SOFA, z: SOFA.y + 0.2, w: 40, h: 42, soft: true },
   { type: "yarn", x: 230, y: 181, r: 6, w: 26, h: 26, soft: true },
   { type: "puff", x: 206, y: 268, r: 8, w: 24, h: 20 },
   { type: "baby", x: 262, y: 281, r: 6, w: 20, h: 22 },

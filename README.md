@@ -71,7 +71,7 @@ A porta é calculada a partir de `CABIN`, então ela acompanha a casinha se voc�
 
 O quarto é o mesmo em todos os temas, então não ponha nele enfeites de época. **O que cai do lado de fora é o que cai no quarto**, com os mesmos pontos e a mesma raridade: `spawnIn`, em `src/index.js`, serve às duas salas. Só a frequência muda: a cada 5 segundos fora (`SPAWN_MS`) e a cada 10 no quarto (`HOUSE_SPAWN_MS`), em `public/shared.js`. Se o tema trocar a Coca por outra coisa, ela vale nos dois lugares.
 
-Os móveis ficam em `HOUSE_OBSTACLES`: os que têm `soft: true` não são sólidos, e a capivara pode se esconder atrás deles. O teste confere se todo item do quarto pode ser alcançado. A janela segue a hora do computador de cada jogador (`drawWindow`, em `public/art.js`), quem para na cadeira do computador senta para trabalhar, e clicar no gato, no cachorro, na calopsita ou no aquário faz eles falarem.
+Os móveis ficam em `HOUSE_OBSTACLES`: os que têm `soft: true` não são sólidos, e a capivara pode se esconder atrás deles. O teste confere se todo item do quarto pode ser alcançado. A janela segue a hora do computador de cada jogador (`drawWindow`, em `public/art.js`), quem para na cadeira do computador senta para trabalhar, quem para na poltrona ao lado do cesto faz crochê, e clicar no gato, no cachorro, na calopsita ou no aquário faz eles falarem.
 
 ## Tela /admin
 

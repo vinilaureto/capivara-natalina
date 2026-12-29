@@ -318,6 +318,27 @@ export function capyFor(name, look = {}) {
   return capyCache.get(key);
 }
 
+/** Mãos, agulha e a peça de crochê crescendo no colo; `since` é há quantos segundos está sentada. */
+export function drawCrochet(g, x, y, since, time, basket) {
+  const COLORS = [["#e88d7d", "#fff6e3"], ["#8fb8d6", "#f3c66a"], ["#8fbf8a", "#f3a6b8"], ["#c79be0", "#fff6e3"]];
+  const LOOP = 24, [main, trim] = COLORS[Math.floor(since / LOOP) % COLORS.length], grown = (since % LOOP) / LOOP;
+  const stitch = Math.sin(time * 7), up = stitch > 0 ? 1 : 0;
+  // fio do novelo até o colo, balançando
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24, fx = x + 5 + (basket.x - x - 5) * t, fy = y - 9 + (basket.y - y + 9) * t + Math.sin(t * Math.PI) * (9 + stitch);
+    rect(g, Math.round(fx), Math.round(fy), 1, 1, main);
+  }
+  // a peça cresce para baixo, carreira por carreira
+  const rows = 3 + Math.floor(grown * 11);
+  rect(g, x - 8, y - 10, 16, rows + 2, INK);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < 14; c++) rect(g, x - 7 + c, y - 9 + r, 1, 1, r % 3 === 2 || (c % 4 === 1 && r % 3 === 0) ? trim : main);
+  // patinhas segurando, e a agulha com gancho
+  rect(g, x - 11, y - 11 - (1 - up), 6, 5, INK); rect(g, x - 10, y - 10 - (1 - up), 4, 3, FUR_LIGHT);
+  rect(g, x + 5, y - 11 - up, 6, 5, INK); rect(g, x + 6, y - 10 - up, 4, 3, FUR_LIGHT);
+  for (let i = 0; i < 9; i++) rect(g, x + 8 - i, y - 15 + Math.floor(i / 2) - up * 2, 2, 1, i < 3 ? "#b06bb8" : "#e8eef2");
+  rect(g, x - 1, y - 12 - up * 2, 1, 2, "#e8eef2");
+}
+
 /** Patinha levantada, para dançar. */
 export const PAW = sprite(7, 11, INK, (g) => {
   rect(g, 2, 3, 3, 7, FUR);
@@ -473,6 +494,26 @@ function drawCounter(g, w) {
   }
   rect(g, 2, 36, w - 4, 2, "#5f9e87");
 }
+
+const ARMCHAIR = sprite(44, 46, ROOM_INK, (g) => {
+    rect(g, 7, 40, 5, 4, "#8a5230");
+    rect(g, 32, 40, 5, 4, "#8a5230");
+    block(g, 6, 3, 32, 28, "#5f9e87", 6);
+    block(g, 9, 6, 26, 20, "#7bb8a0", 5);
+    for (const [x, y] of [[15, 13], [22, 13], [28, 13], [18, 19], [25, 19]]) rect(g, x, y, 1, 1, "#4a8270");
+    block(g, 9, 25, 26, 12, "#8ccab1", 2);
+    rect(g, 9, 34, 26, 6, "#5f9e87");
+    block(g, 3, 20, 9, 21, "#6cab94", 3);
+    block(g, 32, 20, 9, 21, "#6cab94", 3);
+    // manta de crochê no braço, de quadradinhos com franja, e almofada
+    rect(g, 32, 20, 9, 15, "#fff6e3");
+    for (const [y, c, d] of [[21, "#f3c66a", "#e88d7d"], [28, "#8fb8d6", "#f3c66a"]]) {
+      rect(g, 33, y, 7, 6, c); rect(g, 34, y + 1, 5, 4, "#fff6e3"); rect(g, 35, y + 1, 3, 4, d); rect(g, 36, y + 2, 1, 2, "#fff6e3");
+    }
+    for (let x = 32; x < 41; x += 2) rect(g, x, 35, 1, 2, "#fff6e3");
+    block(g, 14, 18, 13, 11, "#e88d7d", 2);
+    rect(g, 19, 22, 3, 3, "#fff6e3");
+  });
 
 const art = {
   palm: sprite(48, 60, LEAF_INK, (g) => {
@@ -630,24 +671,11 @@ const art = {
     oval(g, 31, 33, 5, 4, "#6fae6a");
     rect(g, 30, 31, 2, 2, "#f3a6b8");
   }),
-  armchair: sprite(44, 46, ROOM_INK, (g) => {
-    rect(g, 7, 40, 5, 4, "#8a5230");
-    rect(g, 32, 40, 5, 4, "#8a5230");
-    block(g, 6, 3, 32, 28, "#5f9e87", 6);
-    block(g, 9, 6, 26, 20, "#7bb8a0", 5);
-    for (const [x, y] of [[15, 13], [22, 13], [28, 13], [18, 19], [25, 19]]) rect(g, x, y, 1, 1, "#4a8270");
-    block(g, 9, 25, 26, 12, "#8ccab1", 2);
-    rect(g, 9, 34, 26, 6, "#5f9e87");
-    block(g, 3, 20, 9, 21, "#6cab94", 3);
-    block(g, 32, 20, 9, 21, "#6cab94", 3);
-    // manta de crochê no braço, de quadradinhos com franja, e almofada
-    rect(g, 32, 20, 9, 15, "#fff6e3");
-    for (const [y, c, d] of [[21, "#f3c66a", "#e88d7d"], [28, "#8fb8d6", "#f3c66a"]]) {
-      rect(g, 33, y, 7, 6, c); rect(g, 34, y + 1, 5, 4, "#fff6e3"); rect(g, 35, y + 1, 3, 4, d); rect(g, 36, y + 2, 1, 2, "#fff6e3");
-    }
-    for (let x = 32; x < 41; x += 2) rect(g, x, 35, 1, 2, "#fff6e3");
-    block(g, 14, 18, 13, 11, "#e88d7d", 2);
-    rect(g, 19, 22, 3, 3, "#fff6e3");
+  armchair: ARMCHAIR,
+  // braços e barra da frente, para a capivara ficar sentada dentro da poltrona
+  armchairFront: sprite(44, 46, null, (g) => {
+    g.drawImage(ARMCHAIR, 0, 0);
+    g.clearRect(0, 0, 44, 19); g.clearRect(12, 0, 20, 35);
   }),
   // cesto de crochê: novelos, uma agulha só (com gancho) e um quadradinho pela metade
   yarn: sprite(30, 30, ROOM_INK, (g) => {
@@ -1213,7 +1241,7 @@ export function makeHouse() {
   for (let i = 0; i < 5; i++) rect(g, 315 + i, 302 + i, 10 - i * 2, 1, "#fff6e3");
 
   for (const o of HOUSE_OBSTACLES) {
-    if (o.z !== undefined) continue; // camadas de trás e enfeites não tocam o chão
+    if (o.z !== undefined && o.type !== "armchair") continue; // camadas de trás e enfeites não tocam o chão
     const half = o.rw ? o.rw / 2 + 5 : o.w / 2;
     oval(g, o.x + 1, o.y, half, 4, "#74879a");
   }

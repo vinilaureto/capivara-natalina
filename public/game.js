@@ -1,9 +1,9 @@
 import {
-  WORLD, TICK, OBSTACLES, HOUSE_OBSTACLES, OUTSIDE, HOUSE, FRAMES, FRAME_EDGE, CABIN, CHAIR, FLOAT, inSea, onFloat, atShop, SHOP_ITEMS, step, cleanName, cleanChat, NAME_MAX, CHAT_MAX,
+  WORLD, TICK, OBSTACLES, HOUSE_OBSTACLES, OUTSIDE, HOUSE, FRAMES, FRAME_EDGE, CABIN, CHAIR, SOFA, FLOAT, inSea, onFloat, atShop, SHOP_ITEMS, step, cleanName, cleanChat, NAME_MAX, CHAT_MAX,
   BITE_WAIT_MS, STUN_MS, SAFE_MS, SNOWMAN,
 } from "./shared.js";
 import {
-  CAPY, capyFor, colorOf, FLOWERS, STALL, drawStall, COLA, drinkFor, CRAB, CRAB_LEFT, PAW, danceStep, drawNotes, GODVARA, drawObstacle, floatHop, drawFrame, drawWindow, drawAircon, drawSea, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
+  CAPY, capyFor, colorOf, FLOWERS, STALL, drawStall, COLA, drinkFor, CRAB, CRAB_LEFT, PAW, danceStep, drawNotes, drawCrochet, GODVARA, drawObstacle, floatHop, drawFrame, drawWindow, drawAircon, drawSea, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
   JAW_TOP, JAW_BOTTOM, STAR,
 } from "./art.js";
 
@@ -388,6 +388,7 @@ const frameAt = (e) => { const p = pointInHouse(e); return FRAMES.findIndex((f) 
 // Bichinhos do quarto: clicar em um faz ele falar, só na tela de quem clicou.
 const bed = HOUSE_OBSTACLES.find((o) => o.type === "petBed"), bird = HOUSE_OBSTACLES.find((o) => o.type === "bird");
 const tank = HOUSE_OBSTACLES.find((o) => o.type === "aquarium");
+const yarn = HOUSE_OBSTACLES.find((o) => o.type === "yarn"), basket = { x: yarn.x + 1, y: yarn.y - 12 };
 const pets = [
   { text: "Miau!", x: bed.x - 20, y: bed.y - 20, w: 19, h: 22, mouth: bed.x - 13 },
   { text: "Au au!", x: bed.x - 1, y: bed.y - 22, w: 21, h: 24, mouth: bed.x + 6 },
@@ -485,10 +486,12 @@ const LUNGE = [[0, 1], [-1, 0], [1, 0], [0, -1]]; // na ordem de `dir`
 
 /** Parada na cadeira do home office: senta de frente para o computador. */
 const working = (p) => !p.dance && p.room === HOUSE && !p.moving && Math.abs(p.x - CHAIR.x) < 11 && Math.abs(p.y - CHAIR.y) < 9 && !stunned(p);
+/** Parada na poltrona ao lado do cesto: senta e faz crochê. */
+const crocheting = (p) => !p.dance && p.room === HOUSE && !p.moving && Math.abs(p.x - SOFA.x) < 14 && Math.abs(p.y - SOFA.y + 2) < 12 && !stunned(p);
 /** Parada na boia de flamingo: sobe nela e balança com o mar. */
 const riding = (p) => !p.moving && !stuck(p) && !stunned(p) && onFloat(p);
 /** Sentada ou na boia, a capivara fica mais alta: o nome sobe junto. */
-const nameY = (p) => (working(p) ? CHAIR.y - 45 : riding(p) ? FLOAT.y - 44 : p.y - 37);
+const nameY = (p) => (working(p) ? CHAIR.y - 45 : crocheting(p) ? SOFA.y - 46 : riding(p) ? FLOAT.y - 44 : p.y - 37);
 
 /** Batida da música, contada pelos passos do servidor: todo mundo dança no mesmo ritmo. */
 const beat = () => Math.floor((performance.now() - (clock ?? 0)) / TICK_MS / (calm.matches ? 20 : 5));
@@ -518,6 +521,13 @@ function drawPlayer(p, time, now) {
   if (p.dance && !dizzy && !stuck(p)) return drawDancer(p, time);
   // Protegida: fica um pouco transparente, para ninguém achar que a mordida falhou.
   if (!dizzy && now < p.safe) lg.globalAlpha = 0.85;
+  if (crocheting(p)) {
+    p.sat ??= time;
+    lg.drawImage(p.art[0][0], SOFA.x - CAPY.footX, SOFA.y - 8 - CAPY.footY);
+    lg.globalAlpha = 1;
+    return;
+  }
+  p.sat = undefined; // levantou: a próxima peça começa do zero
   if (working(p)) {
     const typing = !calm.matches && Math.floor(time * 5) % 4 === 0 ? 1 : 0;
     lg.drawImage(p.art[1][0], CHAIR.x - CAPY.footX, CHAIR.y - 7 - CAPY.footY + typing);
@@ -763,7 +773,9 @@ function frame(now) {
     ...(inside ? HOUSE_OBSTACLES : OBSTACLES).map((o) => ({ y: o.z ?? o.y, draw: () => drawObstacle(lg, o, calmTime) })),
     ...(inside ? FRAMES.map((f, i) => ({ y: 0, draw: () => drawFrame(lg, f, i, photos.has(i)) })) : []),
     ...visible.map((it) => ({ y: it.y, draw: () => drawItem(it, now) })),
-    ...here.map((p) => ({ y: working(p) ? CHAIR.y : riding(p) ? FLOAT.y + 0.1 : p.y, draw: () => drawPlayer(p, time, now) })),
+    // A peça de crochê cai por cima da barra da poltrona.
+    ...here.filter(crocheting).map((p) => ({ y: SOFA.y + 0.3, draw: () => drawCrochet(lg, SOFA.x, SOFA.y - 5, time - (p.sat ?? time), calmTime, basket) })),
+    ...here.map((p) => ({ y: working(p) ? CHAIR.y : crocheting(p) ? SOFA.y + 0.1 : riding(p) ? FLOAT.y + 0.1 : p.y, draw: () => drawPlayer(p, time, now) })),
   ].sort((a, b) => a.y - b.y);
   for (const s of scene) s.draw();
 

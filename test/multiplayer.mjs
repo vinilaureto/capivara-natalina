@@ -106,12 +106,19 @@ class Bot {
   /** Segue o caminho calculado: dentro da casinha há móveis demais para ir reto. */
   async follow(to, done = () => false) {
     const end = Date.now() + 25000;
+    let path = null, at = 0, best = 0, moved = 0;
     while (!done() && Math.hypot(this.x - to.x, this.y - to.y) > 8) {
       assert(Date.now() < end, "ficou presa entre os móveis");
-      const path = route(this, to);
-      assert(path, "não há caminho até o alvo");
-      const next = path[Math.min(2, path.length - 1)];
-      this.go((next.x - this.x) / 8, (next.y - this.y) / 8);
+      // Calcular o caminho é pesado no mapa grande: só de novo se parar de avançar.
+      if (!path || Date.now() - moved > 700) {
+        path = route(this, to);
+        assert(path, "não há caminho até o alvo");
+        at = best = 0;
+        moved = Date.now();
+      }
+      while (at < path.length - 1 && Math.hypot(this.x - path[at].x, this.y - path[at].y) < 9) at++;
+      if (at > best) { best = at; moved = Date.now(); }
+      this.go((path[at].x - this.x) / 8, (path[at].y - this.y) / 8);
       await sleep(50);
     }
     this.go(0, 0);
