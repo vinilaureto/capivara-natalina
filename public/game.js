@@ -64,6 +64,7 @@ function resetWorld() {
   closeChat();
   talk.hidden = true;
   hideGod();
+  showNotice("");
   myId = null;
   players.clear();
   items.clear();
@@ -87,6 +88,7 @@ function receive(m) {
       talk.hidden = false;
       nameInput.blur();
       hideToast();
+      showNotice(m.notice);
       break;
     }
     case "bye":
@@ -114,7 +116,8 @@ function receive(m) {
       if (p) p.say = { text: m.text, until: performance.now() + 3500 + m.text.length * 60 };
       break;
     }
-    case "board": drawBoard(m.rows); break;
+    case "board": drawBoard(m.rows, m.hidden); break;
+    case "notice": showNotice(m.text); break;
     case "god": showGod(m.text); break;
     case "reload":
       // Guarda o nome só para esta aba, para voltar direto ao jogo.
@@ -478,8 +481,9 @@ function el(tag, cls, text) {
   return n;
 }
 
-function drawBoard(rows) {
-  $("empty").hidden = rows.length > 0;
+function drawBoard(rows, hidden = false) {
+  $("boardHidden").hidden = !hidden;
+  $("empty").hidden = hidden || rows.length > 0;
   $("rows").replaceChildren(...rows.map((r, i) => {
     const li = el("li", r.id === null ? "off" : r.id === myId ? "me" : "");
     const who = el("span", "who", r.name);
@@ -507,6 +511,15 @@ function showGod(text) {
   godTimer = setTimeout(hideGod, 5000 + text.length * 70); // tempo de ler
 }
 function hideGod() { clearTimeout(godTimer); $("god").classList.remove("on"); }
+
+function showNotice(text) {
+  $("noticeText").textContent = text ?? "";
+  $("noticeText").hidden = !text;
+}
+// O mapa encolhe o tanto que o aviso ocupa, para nada ficar escondido atrás dele.
+new ResizeObserver(() => {
+  game.style.setProperty("--notice", `${$("notice").offsetHeight}px`);
+}).observe($("notice"));
 
 function openChat() {
   letGo();

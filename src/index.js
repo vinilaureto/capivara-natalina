@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   TICK, PICK_R, SPAWN_MS, GOLD_CHANCE, POINTS, GOLD_POINTS,
-  step, freeSpot, cleanDir, cleanName, cleanChat, cleanGod, nameKey,
+  step, freeSpot, cleanDir, cleanName, cleanChat, cleanGod, cleanNotice, nameKey,
 } from "../public/shared.js";
 import { handleAdmin } from "./admin.js";
 
@@ -51,7 +51,12 @@ export class Sala extends DurableObject {
         visto_em INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS placar_pontos ON placar (pontos DESC);
+      CREATE TABLE IF NOT EXISTS ajustes (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
     `);
+    // Escolhas do /admin. Ficam salvas para valer também depois que a sala reinicia.
+    const saved = Object.fromEntries(this.sql.exec("SELECT chave, valor FROM ajustes").toArray().map((r) => [r.chave, r.valor]));
+    this.boardHidden = saved.placar_oculto === "1";
+    this.notice = saved.aviso ?? "";
     this.setupSaving();
     this.goldChance = Number(env.GOLD_CHANCE ?? GOLD_CHANCE);
 
@@ -212,6 +217,7 @@ export class Sala extends DurableObject {
       n: this.tick,
       players: this.roster(),
       items: [...this.items.values()],
+      notice: this.notice,
     });
     this.broadcast({ t: "players", players: this.roster() });
     this.broadcastBoard();
@@ -249,7 +255,7 @@ export class Sala extends DurableObject {
       since: c.since,
       ...c.origin,
     }));
-    return { connections, pending: this.pending() };
+    return { connections, pending: this.pending(), boardHidden: this.boardHidden, notice: this.notice };
   }
 
   /** Mostra uma mensagem da Godvara para todos; devolve quantos estão jogando, ou null se não há texto. */
@@ -257,6 +263,30 @@ export class Sala extends DurableObject {
     const text = cleanGod(raw);
     if (!text) return null;
     this.broadcast({ t: "god", text });
+    return this.players().length;
+  }
+
+  saveSetting(key, value) {
+    this.sql.exec(
+      "INSERT INTO ajustes (chave, valor) VALUES (?, ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor", key, value,
+    );
+  }
+
+  /** Esconde ou mostra o placar para os jogadores; os pontos continuam sendo salvos. */
+  setBoardHidden(hidden) {
+    this.boardHidden = hidden;
+    this.saveSetting("placar_oculto", hidden ? "1" : "0");
+    this.broadcastBoard();
+    return this.players().length;
+  }
+
+  /** Fixa um aviso embaixo da tela de todos; `null` tira o aviso. Devolve null se o texto for vazio. */
+  setNotice(raw) {
+    const text = raw === null ? "" : cleanNotice(raw);
+    if (raw !== null && !text) return null;
+    this.notice = text;
+    this.saveSetting("aviso", text);
+    this.broadcast({ t: "notice", text });
     return this.players().length;
   }
 
@@ -373,6 +403,8 @@ export class Sala extends DurableObject {
   }
 
   broadcastBoard() {
+    // Os pontos nem saem do servidor: esconder só na tela deixaria ver pelo navegador.
+    if (this.boardHidden) return this.broadcast({ t: "board", hidden: true, rows: [] });
     const online = new Map(this.players().map((p) => [p.key, p.id]));
     const rows = this.sql.exec(
       "SELECT chave, nome, pontos, dourados FROM placar ORDER BY pontos DESC, visto_em DESC LIMIT ?", BOARD_SIZE,

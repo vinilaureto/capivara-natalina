@@ -16,6 +16,7 @@ export const GOLD_POINTS = 10;
 export const NAME_MAX = 14;
 export const CHAT_MAX = 80;
 export const GOD_MAX = 200;
+export const NOTICE_MAX = 200;
 
 const BOUNDS = { x0: 16, x1: WORLD.w - 16, y0: 40, y1: WORLD.h - 6 };
 
@@ -91,5 +92,6 @@ function cleanText(raw, max) {
 export const cleanName = (raw) => cleanText(raw, NAME_MAX);
 export const cleanChat = (raw) => cleanText(raw, CHAT_MAX);
 export const cleanGod = (raw) => cleanText(raw, GOD_MAX);
+export const cleanNotice = (raw) => cleanText(raw, NOTICE_MAX);
 
 export const nameKey = (name) => name.toLocaleLowerCase("pt-BR");
