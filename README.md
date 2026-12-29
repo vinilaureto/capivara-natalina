@@ -24,7 +24,7 @@ Na primeira vez, confirme a criação da tabela do banco local. Depois abra <htt
 
 ## Como jogar
 
-Ande com as setas ou WASD; no celular, arraste o dedo. A Coca Zero vale 1 ponto e o drink de ouro, raro, vale 10. O líquido do drink muda de cor. No mar, a capivara nada, mas quem fica 5 segundos seguidos na água leva um beliscão do caranguejo: perde 1 ponto e fica 10 segundos sem andar. Se continuar na água, é beliscado de novo. Quem para na boia de flamingo sobe nela e fica a salvo. A porta da casinha leva a um quarto, onde também cai Coca, com menos frequência, quando há alguém dentro; para sair, desça pelo capacho. Espaço faz a capivara dançar até você andar, no mesmo ritmo de quem estiver dançando. Enter abre o chat: a fala aparece como balão sobre a capivara e não fica salva.
+Ande com as setas ou WASD; no celular, arraste o dedo. A Coca Zero vale 1 ponto e o drink de ouro, raro, vale 10. O líquido do drink muda de cor. No mar, a capivara nada, mas quem fica 5 segundos seguidos na água leva um beliscão do caranguejo: perde 1 ponto e fica 10 segundos sem andar. Se continuar na água, é beliscado de novo. Quem para na boia de flamingo sobe nela e fica a salvo. A porta da casinha leva a um quarto, onde também cai Coca, com menos frequência, quando há alguém dentro; para sair, desça pelo capacho. Enter abre o chat: a fala aparece como balão sobre a capivara e não fica salva.
 
 O nome identifica a pontuação: quem volta com o mesmo nome continua de onde parou. Não há senha, então um nome que não esteja jogando pode ser usado por qualquer pessoa.
 
@@ -46,6 +46,14 @@ O jogo roda em um [Worker](https://developers.cloudflare.com/workers/) da Cloudf
 
 O placar oficial fica no SQLite do Durable Object `Sala`, e o D1 guarda uma cópia. Cada mudança entra numa fila salva e chega ao D1 em cerca de 2 segundos; se o D1 falhar, a sala tenta de novo a cada 30 segundos.
 
+## Lojinha
+
+![Barraquinha com a Godvara no caixa, cores de colar e acessórios](docs/lojinha.png)
+
+No fim da trilha da esquerda, um close da barraquinha abre sozinho. A cor do colar é grátis, e os acessórios custam pontos. O que se compra sai direto do placar; a coroa é paga com drinks de ouro. As roupas ficam na tabela `guarda_roupa`, no SQLite da `Sala`.
+
+Para criar um acessório, acrescente em `SHOP_ITEMS` (`public/shared.js`) e desenhe as três vistas em `public/art.js`. Não renomeie os que já existem: o id fica salvo no guarda-roupa de quem comprou.
+
 ## Fotos na parede do quarto
 
 Dentro da casinha, clique em uma moldura para pôr uma foto do seu computador. Todos os jogadores veem a foto, e qualquer pessoa dentro do quarto pode trocar ou tirar qualquer uma. O navegador corta e reduz a imagem antes de enviar, o que também apaga dados como a localização. As fotos ficam no SQLite da `Sala` (tabela `quadros`), sem cópia no D1.
@@ -63,7 +71,7 @@ A porta é calculada a partir de `CABIN`, então ela acompanha a casinha se voc�
 
 O quarto é o mesmo em todos os temas, então não ponha nele enfeites de época. **O que cai do lado de fora é o que cai no quarto**, com os mesmos pontos e a mesma raridade: `spawnIn`, em `src/index.js`, serve às duas salas. Só a frequência muda: a cada 5 segundos fora (`SPAWN_MS`) e a cada 10 no quarto (`HOUSE_SPAWN_MS`), em `public/shared.js`. Se o tema trocar a Coca por outra coisa, ela vale nos dois lugares.
 
-Os móveis ficam em `HOUSE_OBSTACLES`: os que têm `soft: true` não são sólidos, e a capivara pode se esconder atrás deles. O teste confere se todo item do quarto pode ser alcançado. A janela segue a hora do computador de cada jogador (`drawWindow`, em `public/art.js`), quem para na cadeira do computador senta para trabalhar, e clicar no gato, no cachorro, na calopsita ou no aquário faz eles falarem.
+Os móveis ficam em `HOUSE_OBSTACLES`: os que têm `soft: true` não são sólidos, e a capivara pode se esconder atrás deles. O teste confere se todo item do quarto pode ser alcançado. A janela segue a hora do computador de cada jogador (`drawWindow`, em `public/art.js`), quem para na cadeira do computador senta para trabalhar, quem para na poltrona ao lado do cesto faz crochê, e clicar no gato, no cachorro, na calopsita ou no aquário faz eles falarem.
 
 ## Tela /admin
 

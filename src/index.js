@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import {
   TICK, PICK_R, SPAWN_MS, HOUSE_SPAWN_MS, GOLD_CHANCE, POINTS, GOLD_POINTS, OUTSIDE, HOUSE,
   FRAMES, PHOTO_MAX_BYTES, CRAB_MS, STUCK_MS, CRAB_POINTS, inSea, onFloat,
+  SHOP_ITEMS, SLOTS, COLOR_COUNT, atShop,
   BITE_R, BITE_WAIT_MS, STUN_MS, SAFE_MS, JOIN_SAFE_MS, SNOW_CHANCE, SNOW_WAIT_MS, SNOWMAN,
   step, freeSpot, cleanDir, cleanName, cleanChat, cleanGod, cleanNotice, nameKey,
 } from "../public/shared.js";
@@ -75,6 +76,15 @@ export class Sala extends DurableObject {
         imagem BLOB NOT NULL,
         autor TEXT NOT NULL,
         versao INTEGER NOT NULL
+      );
+    `);
+    // Guarda-roupa da lojinha. O que se compra sai direto dos pontos do placar.
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS guarda_roupa (
+        chave TEXT PRIMARY KEY,
+        cor INTEGER,
+        uso TEXT NOT NULL DEFAULT '{}',
+        itens TEXT NOT NULL DEFAULT '[]'
       );
     `);
     this.setupSaving();
@@ -151,7 +161,7 @@ export class Sala extends DurableObject {
              nome = excluded.nome,
              pontos = CASE WHEN excluded.mordidas > mordidas THEN excluded.pontos ELSE MAX(pontos, excluded.pontos) END,
              mordidas = MAX(mordidas, excluded.mordidas),
-             dourados = MAX(dourados, excluded.dourados),
+             dourados = CASE WHEN excluded.mordidas > mordidas THEN excluded.dourados ELSE MAX(dourados, excluded.dourados) END,
              visto_em = MAX(visto_em, excluded.visto_em)`,
         ).bind(JSON.stringify(rows)).run();
       }
@@ -214,6 +224,8 @@ export class Sala extends DurableObject {
       if (p.stuck || conn.seen < p.stun || conn.seen - p.danced < DANCE_GAP_MS) return;
       p.danced = conn.seen;
       this.dance(p, !p.dance);
+    } else if (msg?.t === "shop" && conn.player) {
+      this.shop(ws, conn.player, msg);
     } else if (msg?.t === "say" && conn.player) {
       const text = cleanChat(msg.text);
       if (!text || conn.seen - conn.player.spoke < CHAT_GAP_MS) return;
@@ -253,6 +265,56 @@ export class Sala extends DurableObject {
     }
   }
 
+  // ---------- lojinha ----------
+
+  wardrobe(key) {
+    const row = this.sql.exec("SELECT cor, uso, itens FROM guarda_roupa WHERE chave = ?", key).toArray()[0];
+    return { color: row?.cor ?? null, wear: JSON.parse(row?.uso ?? "{}"), owned: JSON.parse(row?.itens ?? "[]") };
+  }
+
+  /** Quanto dá para gastar: pontos e drinks de ouro. */
+  balance(key) {
+    return this.sql.exec("SELECT pontos, dourados FROM placar WHERE chave = ?", key).one();
+  }
+
+  sendWardrobe(ws, key, w = this.wardrobe(key)) {
+    const { pontos, dourados } = this.balance(key);
+    this.send(ws, { t: "wardrobe", owned: w.owned, balance: pontos, gold: dourados });
+  }
+
+  shop(ws, p, msg) {
+    if (!atShop(p, 24)) return;
+    const w = this.wardrobe(p.key);
+    if (msg.do === "open") return this.sendWardrobe(ws, p.key, w);
+    const item = typeof msg.item === "string" && Object.hasOwn(SHOP_ITEMS, msg.item) ? SHOP_ITEMS[msg.item] : null;
+    const has = item && (!item.price || w.owned.includes(msg.item));
+    if (msg.do === "color") {
+      if (!Number.isInteger(msg.color) || msg.color < 0 || msg.color >= COLOR_COUNT) return;
+      w.color = msg.color;
+    } else if (msg.do === "buy") {
+      const coin = item?.gold ? "dourados" : "pontos";
+      if (!item || has || this.balance(p.key)[coin] < item.price) return this.sendWardrobe(ws, p.key, w);
+      w.owned.push(msg.item);
+      // `mordidas` conta toda perda de pontos permitida, não só a do caranguejo: é
+      // ela que autoriza a cópia no D1 a aceitar um total menor (ver `alarm`).
+      this.sql.exec(`UPDATE placar SET ${coin} = ${coin} - ?, mordidas = mordidas + 1 WHERE chave = ?`, item.price, p.key);
+      this.queueSave();
+      this.broadcastBoard();
+      w.wear[item.slot] = msg.item;
+    } else if (msg.do === "wear") {
+      if (has) w.wear[item.slot] = msg.item;
+      else if (msg.item === null && SLOTS.includes(msg.slot)) delete w.wear[msg.slot];
+      else return;
+    } else return;
+    this.sql.exec(
+      "INSERT OR REPLACE INTO guarda_roupa (chave, cor, uso, itens) VALUES (?, ?, ?, ?)",
+      p.key, w.color, JSON.stringify(w.wear), JSON.stringify(w.owned),
+    );
+    p.look = { color: w.color, ...w.wear };
+    this.broadcast({ t: "look", id: p.id, look: p.look });
+    this.sendWardrobe(ws, p.key, w);
+  }
+
   dance(p, on) {
     if (p.dance === on) return;
     p.dance = on;
@@ -284,9 +346,10 @@ export class Sala extends DurableObject {
     const pinch = this.pinched.get(key), held = pinch?.until > Date.now();
     if (pinch && !held) this.pinched.delete(key);
     const { x, y } = held ? pinch : freeSpot();
+    const w = this.wardrobe(key);
     conn.player = {
       id: this.nextId++, key, name, device, x, y, room: OUTSIDE,
-      dx: 0, dy: 0, dir: 0, seq: 0, ticks: 0, spoke: 0, hung: 0, dance: false, danced: 0,
+      dx: 0, dy: 0, dir: 0, seq: 0, ticks: 0, spoke: 0, hung: 0, dance: false, danced: 0, look: { color: w.color, ...w.wear },
       wet: 0, stuck: held ? pinch.until : 0, // tempo no mar e até quando o caranguejo segura
       stun: 0, safe: Date.now() + JOIN_SAFE_MS, // até quando está paralisada e protegida
     };
@@ -300,6 +363,7 @@ export class Sala extends DurableObject {
       notice: this.notice,
     });
     this.send(ws, this.photoList());
+    this.sendWardrobe(ws, key, w);
     this.broadcast({ t: "players", players: this.roster() });
     this.broadcastBoard();
   }
@@ -579,8 +643,8 @@ export class Sala extends DurableObject {
 
   roster() {
     const now = Date.now();
-    return this.players().map(({ id, name, x, y, dir, room, dance, stuck, stun, safe }) => ({
-      id, name, x, y, dir, room, dance,
+    return this.players().map(({ id, name, x, y, dir, room, look, dance, stuck, stun, safe }) => ({
+      id, name, x, y, dir, room, look, dance,
       stuck: Math.max(0, stuck - now), stun: Math.max(0, stun - now), safe: Math.max(0, safe - now),
     }));
   }
