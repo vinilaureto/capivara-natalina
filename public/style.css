@@ -1,0 +1,170 @@
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("/fonts/pixelify-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --night: #12241f;
+  --pine: #1c3a31;
+  --pine-light: #2a5547;
+  --cream: #f6ead2;
+  --muted: #a9bfb0;
+  --red: #c93b36;
+  --gold: #f3bd4b;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+  min-height: 100dvh;
+  background: var(--night);
+  color: var(--cream);
+  font: 400 16px/1.45 "Trebuchet MS", system-ui, sans-serif;
+}
+
+.game {
+  --board: 250px;
+  --gap: 16px;
+  display: grid;
+  grid-template-columns: min(100dvw - var(--board) - 3 * var(--gap), (100dvh - 2 * var(--gap)) * 16 / 9) var(--board);
+  gap: var(--gap);
+  justify-content: center;
+  align-content: center;
+  min-height: 100dvh;
+  padding: var(--gap);
+  touch-action: none; /* o dedo anda com a capivara em vez de rolar a página */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Moldura de caixa de diálogo de RPG */
+.box {
+  background: var(--pine);
+  border: 3px solid var(--cream);
+  box-shadow: 0 0 0 3px var(--night), inset 0 0 0 3px var(--pine-light);
+}
+
+.stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+}
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.join { position: relative; width: min(400px, 100% - 24px); padding: 22px 24px; touch-action: auto; justify-self: center; }
+h1, h2, button { font-family: "Pixelify Sans", system-ui, sans-serif; }
+h1 { font-size: 34px; line-height: 1.1; font-weight: 700; color: var(--gold); text-wrap: balance; }
+.join p { margin-top: 8px; }
+.prizes { list-style: none; padding: 0; margin: 12px 0 16px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.prizes li { display: flex; align-items: center; gap: 6px; }
+.prizes canvas { width: 33px; height: 33px; image-rendering: pixelated; }
+label { display: block; margin-bottom: 4px; }
+.row { display: flex; gap: 8px; }
+input, button { font-size: 17px; border-radius: 0; height: 46px; }
+input {
+  flex: 1; min-width: 0; padding: 0 12px; font-family: inherit;
+  background: var(--cream); color: #2b1a18; border: 0;
+}
+button {
+  padding: 0 20px; cursor: pointer; font-weight: 600;
+  color: #fff; background: var(--red); border: 0; box-shadow: inset 0 -4px 0 #8f2731;
+}
+button:hover { background: #d94a42; }
+button:active { box-shadow: inset 0 4px 0 #8f2731; }
+button:disabled { opacity: .6; cursor: default; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.join .error { color: #ffb3a7; }
+.join .error:empty { display: none; }
+.hint { color: var(--muted); font-size: 15px; }
+
+.toast {
+  position: absolute; top: 5%; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 92%; padding: 6px 14px; text-align: center;
+  background: var(--night); color: var(--gold); font-size: 18px;
+  opacity: 0; transition: opacity .2s; pointer-events: none;
+}
+.toast.on { opacity: 1; }
+
+/* Godvara: desce do céu, fala e vai embora */
+.god {
+  position: absolute; z-index: 1; top: 4%; left: 50%; width: min(560px, 100% - 24px);
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  opacity: 0; visibility: hidden; transform: translate(-50%, -30px); pointer-events: none;
+  transition: opacity .5s, transform .5s, visibility .5s;
+}
+.god.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.god::before {
+  content: ""; position: absolute; z-index: -1; inset: -50px -12px; /* mais largo criaria rolagem lateral no celular */
+  background: radial-gradient(closest-side, #ffe9a0b3, #ffe9a000);
+}
+.god canvas { flex: none; width: 112px; height: 96px; image-rendering: pixelated; }
+.god .box { min-width: 0; padding: 10px 16px 12px; border-color: var(--gold); }
+.god strong { font: 700 22px/1.2 "Pixelify Sans", system-ui, sans-serif; color: var(--gold); }
+.god p { font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
+.god.on + .toast { top: auto; bottom: 5%; }
+
+.stick {
+  position: fixed; z-index: 1; width: 96px; height: 96px; margin: -48px 0 0 -48px;
+  border: 3px solid #fff9; border-radius: 50%; pointer-events: none;
+}
+.stick i {
+  position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px;
+  border-radius: 50%; background: #fffc;
+}
+
+/* Altura 0 + min-height: a lista rola dentro da altura do mapa, sem esticá-lo */
+.board { padding: 14px 8px 8px 14px; display: flex; flex-direction: column; height: 0; min-height: 100%; }
+h2 { font-size: 24px; font-weight: 700; color: var(--gold); margin-bottom: 6px; }
+#rows { touch-action: pan-y; list-style: none; padding: 0 6px 0 0; overflow-y: auto; flex: 1; min-height: 0; scrollbar-color: var(--pine-light) transparent; }
+#rows:empty { display: none; }
+#rows li {
+  display: grid; grid-template-columns: 26px 1fr auto; align-items: baseline;
+  padding: 5px 6px 5px 0; border-bottom: 1px solid var(--pine-light);
+}
+#rows .pos { color: var(--muted); font-size: 15px; }
+#rows .who { min-width: 0; overflow-wrap: anywhere; }
+#rows .pts { font-weight: 700; font-variant-numeric: tabular-nums; padding-left: 8px; }
+#rows small { display: block; font-size: 14px; line-height: 1.2; color: var(--muted); }
+#rows .golds { color: var(--gold); }
+#rows .off .who, #rows .off .pts { color: var(--muted); }
+#rows .me { background: var(--pine-light); }
+#rows .me .pos, #rows .me small:not(.golds) { color: var(--cream); }
+.empty { color: var(--muted); }
+
+.talk {
+  flex: none; height: auto; min-height: 44px; margin: 8px 6px 4px 0; padding: 6px 8px;
+  font: inherit; color: var(--cream); background: var(--pine-light); box-shadow: none;
+}
+.talk:hover { background: #35695a; }
+.talk:active { box-shadow: none; }
+kbd { font: inherit; font-weight: 700; padding: 1px 7px; color: #2b1a18; background: var(--cream); box-shadow: 0 2px 0 #b9a988; }
+.touch { display: none; }
+@media (pointer: coarse) { .touch { display: inline; } .keys { display: none; } }
+
+.chat { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: min(460px, 100% - 20px); }
+.chat input { width: 100%; border: 3px solid #2b1a18; }
+
+@media (max-width: 860px), (max-aspect-ratio: 5/4) {
+  .game {
+    --gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .god { gap: 8px; }
+  .god canvas { width: 56px; height: 48px; }
+  .god .box { padding: 6px 12px 8px; }
+  .god strong { font-size: 18px; }
+  .god p { font-size: 15px; line-height: 1.25; }
+  .board { height: auto; min-height: 0; max-height: 38dvh; }
+  /* No celular o mapa é baixo: a entrada ocupa a própria altura */
+  .stage:has(.join:not([hidden])) { aspect-ratio: auto; min-height: 56dvw; padding: 12px 0; overflow: hidden; }
+  .stage:has(.join:not([hidden])) #view { object-fit: cover; }
+}
+
+@media (prefers-reduced-motion: reduce) { .toast, .god { transition: none; } }

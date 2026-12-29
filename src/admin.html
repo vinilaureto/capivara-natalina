@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin da Capivara Natalina</title>
+  <link rel="icon" href="data:,">
+  <style>
+    @font-face { font-family: "Pixelify Sans"; src: url("/fonts/pixelify-sans.woff2") format("woff2"); font-weight: 400 700; }
+    * { box-sizing: border-box; margin: 0; }
+    :root { color-scheme: dark; }
+    body { background: #12241f; color: #f6ead2; font: 16px/1.45 "Trebuchet MS", system-ui, sans-serif; padding: 24px 16px; }
+    main { max-width: 1000px; margin: 0 auto; }
+    h1 { font: 700 30px/1.2 "Pixelify Sans", system-ui, sans-serif; color: #f3bd4b; }
+    #status { margin: 4px 0 18px; color: #a9bfb0; }
+    #status.bad { color: #ffb3a7; }
+    .wrap { overflow-x: auto; background: #1c3a31; border: 3px solid #f6ead2; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid #2a5547; vertical-align: top; }
+    tr:last-child td { border-bottom: 0; }
+    th { color: #a9bfb0; font-weight: 400; white-space: nowrap; }
+    .name { font-weight: 700; overflow-wrap: anywhere; min-width: 110px; }
+    .ip { font-family: ui-monospace, monospace; font-size: 15px; overflow-wrap: anywhere; min-width: 130px; user-select: all; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    small { display: block; color: #a9bfb0; font-size: 14px; }
+    #saved { margin: -14px 0 18px; color: #a9bfb0; }
+    .panel { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 18px; }
+    .panel form { flex: 1 1 420px; }
+    .panel label { display: block; margin-bottom: 4px; }
+    .row { display: flex; gap: 8px; }
+    input, button { height: 46px; font-size: 17px; border: 0; border-radius: 0; }
+    input { flex: 1; min-width: 0; padding: 0 12px; font-family: inherit; background: #f6ead2; color: #2b1a18; }
+    button { padding: 0 18px; cursor: pointer; font-family: "Pixelify Sans", system-ui, sans-serif; font-weight: 600; color: #fff; background: #c93b36; }
+    button:hover { background: #d94a42; }
+    button.plain { background: #2a5547; }
+    button.plain:hover { background: #35695a; }
+    button:disabled { opacity: .6; cursor: default; }
+    :focus-visible { outline: 3px solid #f3bd4b; outline-offset: 2px; }
+    #result { flex-basis: 100%; min-height: 1.45em; color: #f3bd4b; }
+    #result.bad { color: #ffb3a7; }
+    .note { margin-top: 14px; color: #a9bfb0; font-size: 15px; max-width: 70ch; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Quem está conectado</h1>
+    <p id="status" role="status">Carregando...</p>
+    <p id="saved"></p>
+    <section class="panel" aria-label="Controles do jogo">
+      <form id="god">
+        <label for="text">Mensagem da Godvara, a capivara deus</label>
+        <div class="row">
+          <input id="text" maxlength="200" autocomplete="off" placeholder="Aparece na tela de todos" required>
+          <button>Enviar</button>
+        </div>
+      </form>
+      <button class="plain" id="reload" type="button">Atualizar a tela de todos</button>
+      <p id="result" role="status"></p>
+    </section>
+    <div class="wrap" id="wrap" hidden>
+      <table>
+        <thead><tr><th>Capivara</th><th>IP</th><th>Localização</th><th class="num">Pontos</th><th class="num">Conectado há</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="note">A localização é estimada pelo IP: costuma acertar o país, mas a cidade pode ser a do provedor. Em rede móvel ou VPN, pode ficar longe do lugar real.</p>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const countries = new Intl.DisplayNames("pt-BR", { type: "region" });
+
+    function country(code) {
+      try { return countries.of(code); } catch { return code; }
+    }
+    function place(c) {
+      const parts = [c.city, c.region !== c.city && c.region, c.country && country(c.country)];
+      return parts.filter(Boolean).join(", ") || "Desconhecida";
+    }
+    function elapsed(ms) {
+      const min = Math.floor(ms / 60000);
+      if (min < 1) return "menos de 1 min";
+      return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
+    }
+    function cell(cls, text, extra) {
+      const td = document.createElement("td");
+      td.className = cls;
+      td.textContent = text;
+      if (extra) td.append(Object.assign(document.createElement("small"), { textContent: extra }));
+      return td;
+    }
+
+    async function refresh() {
+      if (document.hidden) return;
+      const status = $("status");
+      try {
+        // Endereço completo: o relativo falha se a pessoa entrou com usuário:senha@ na URL.
+        const res = await fetch(`${location.origin}/admin/conectados`)
+          .catch(() => { throw new Error("Sem conexão com o servidor. Tentando de novo..."); });
+        if (!res.ok) throw new Error(res.status === 401 ? "Senha recusada. Recarregue a página." : await res.text());
+        const { connections: list, pending } = await res.json();
+        $("saved").textContent = pending === 0 ? "Placar todo salvo no D1."
+          : `${pending} ${pending === 1 ? "jogador espera" : "jogadores esperam"} para ser ${pending === 1 ? "salvo" : "salvos"} no D1.`;
+        list.sort((a, b) => a.since - b.since);
+        status.className = "";
+        status.textContent = list.length === 0 ? "Ninguém está jogando agora."
+          : `${list.length} ${list.length === 1 ? "conexão" : "conexões"}. Atualizado às ${new Date().toLocaleTimeString("pt-BR")}.`;
+        $("wrap").hidden = !list.length;
+        // Não redesenha enquanto há texto selecionado, para dar tempo de copiar um IP.
+        if (String(getSelection())) return;
+        $("rows").replaceChildren(...list.map((c) => {
+          const tr = document.createElement("tr");
+          tr.append(
+            cell("name", c.name ?? "(ainda sem nome)"),
+            cell("ip", c.ip ?? "Desconhecido"),
+            cell("", place(c), c.network),
+            cell("num", c.score),
+            cell("num", elapsed(Date.now() - c.since)),
+          );
+          return tr;
+        }));
+      } catch (e) {
+        status.className = "bad";
+        status.textContent = e.message;
+      }
+    }
+
+    const reached = (n) => n === 0 ? "Ninguém está jogando agora."
+      : `${n} ${n === 1 ? "jogador" : "jogadores"}.`;
+
+    /** Manda um comando e mostra o resultado; devolve se deu certo. */
+    async function command(button, path, body, done) {
+      const result = $("result");
+      button.disabled = true;
+      result.className = "";
+      result.textContent = "Enviando...";
+      try {
+        const res = await fetch(`${location.origin}/admin/${path}`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+        }).catch(() => { throw new Error("Sem conexão com o servidor. Tente de novo."); });
+        if (!res.ok) throw new Error(await res.text());
+        const { sent } = await res.json();
+        result.textContent = sent ? `${done} ${reached(sent)}` : reached(0);
+        return sent > 0;
+      } catch (e) {
+        result.className = "bad";
+        result.textContent = e.message;
+        return false;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    $("god").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (await command(e.submitter ?? $("god").querySelector("button"), "mensagem", { text: $("text").value }, "Mensagem enviada para")) {
+        $("text").value = "";
+      }
+      $("text").focus();
+    });
+    $("reload").addEventListener("click", () => {
+      if (!confirm("Recarregar a página de todos que estão jogando? Eles voltam sozinhos, com os mesmos pontos.")) return;
+      command($("reload"), "atualizar", {}, "Atualização enviada para");
+    });
+
+    refresh();
+    setInterval(refresh, 4000);
+    document.addEventListener("visibilitychange", refresh);
+  </script>
+</body>
+</html>
