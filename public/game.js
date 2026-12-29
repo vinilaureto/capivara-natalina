@@ -101,7 +101,7 @@ function receive(m) {
     case "got": {
       const it = items.get(m.id);
       items.delete(m.id);
-      if (it) popups.push({ x: it.x, y: it.y - 18, text: `+${m.pts}`, gold: m.gold, born: performance.now() });
+      if (it) popups.push({ x: it.x, y: it.y - 18, text: `+${m.pts}`, gold: m.gold, mine: m.by === myId, born: performance.now() });
       if (m.gold) {
         const who = m.by === myId ? "Você pegou" : `${players.get(m.by)?.name ?? "Alguém"} pegou`;
         toast(`${who} o panetone de ouro!`, 3500);
@@ -463,7 +463,7 @@ function frame(now) {
   for (const p of popups) {
     const t = (now - p.born) / 1000;
     vg.globalAlpha = Math.min(1, 2.5 * (1 - t));
-    label(p.text, p.x, p.y - t * 22, p.gold ? "#ffd84d" : "#ffffff", size * (p.gold ? 2 : 1.4));
+    label(p.text, p.x, p.y - t * 22, p.gold || p.mine ? "#ffd84d" : "#ffffff", size * (p.gold ? 2 : 1.4));
     vg.globalAlpha = 1;
   }
   requestAnimationFrame(frame);
