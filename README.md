@@ -70,6 +70,8 @@ Em <http://localhost:8787/admin>. O usuário pode ser qualquer um; a senha é a 
 - ver quem está conectado, com IP e localização aproximada (não são salvos: somem quando a pessoa sai);
 - conferir se o placar já está salvo no D1;
 - mandar uma mensagem como Godvara, a capivara deus, para quem está jogando;
+- ocultar a pontuação: o placar some para os jogadores, mas os pontos continuam sendo salvos;
+- fixar um aviso na parte de baixo da tela de todos, até você remover;
 - ver as fotos da parede do quarto e tirar qualquer uma;
 - recarregar a página de quem está jogando. Cada um volta sozinho, com o mesmo nome e os mesmos pontos.
 

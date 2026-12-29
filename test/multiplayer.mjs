@@ -220,7 +220,7 @@ try {
   assert(!JSON.stringify([ana.log, bia.log]).includes('"ip"'), "IP vazou para os jogadores");
   ok("/admin exige senha, lista IPs e não os revela aos jogadores");
 
-  for (const path of ["/admin/mensagem", "/admin/atualizar"]) {
+  for (const path of ["/admin/mensagem", "/admin/atualizar", "/admin/placar", "/admin/aviso"]) {
     assert.equal((await admin(null, path, { text: "oi" })).status, 401);
     assert.equal((await admin(ADMIN, path, { text: "oi" }, "text/plain")).status, 415);
     assert.equal((await admin(ADMIN, path)).status, 405);
@@ -335,6 +335,16 @@ try {
   assert.equal(bia.row("Ana").id, null);
   assert.equal(bia.row("Ana").score, saved);
   ok("quem sai continua no placar com os pontos");
+
+  assert.equal((await admin(ADMIN, "/admin/placar", { hidden: "sim" })).status, 400);
+  assert.equal((await admin(ADMIN, "/admin/aviso", { text: "  " })).status, 400);
+  assert.equal((await admin(ADMIN, "/admin/aviso", {})).status, 400);
+  assert.deepEqual(await (await admin(ADMIN, "/admin/placar", { hidden: true })).json(), { sent: 1 });
+  assert.deepEqual(await (await admin(ADMIN, "/admin/aviso", { text: " Manutenção\n às 18h " })).json(), { sent: 1 });
+  assert.equal((await bia.wait("notice")).text, "Manutenção às 18h");
+  await sleep(200);
+  assert.deepEqual(bia.board, []);
+  ok("admin oculta o placar e fixa um aviso");
   bia.ws.close();
 
   const { pending } = await (await admin(ADMIN)).json();
@@ -358,7 +368,15 @@ try {
   ok("placar antigo vai inteiro para o D1");
 
   const back = new Bot("ana", "celular");
-  await back.wait("board");
+  const hiddenBoard = await back.wait("board");
+  assert.equal(hiddenBoard.hidden, true);
+  assert.deepEqual(hiddenBoard.rows, []);
+  assert.equal((await back.wait("welcome")).notice, "Manutenção às 18h");
+  await admin(ADMIN, "/admin/aviso", { text: null });
+  assert.equal((await back.wait("notice")).text, "");
+  ok("placar oculto e aviso sobrevivem a reiniciar, e o aviso pode ser removido");
+  await admin(ADMIN, "/admin/placar", { hidden: false });
+  await sleep(200);
   assert.equal(back.row("ana").score, saved);
   assert(back.row("Bia"), "Bia sumiu do placar");
   assert.equal((await back.wait("photos")).list[0].frame, 2);
@@ -367,12 +385,16 @@ try {
 
   const gold = (await back.wait("item")).item;
   assert.equal(gold.gold, true);
+  await admin(ADMIN, "/admin/placar", { hidden: true });
   await back.walkTo(gold);
+  await sleep(200);
+  assert.deepEqual(back.board, [], "pontos vazaram com o placar oculto");
+  await admin(ADMIN, "/admin/placar", { hidden: false });
   await sleep(200);
   const g = back.log.find((m) => m.t === "got" && m.id === gold.id);
   assert.equal(g.pts, 10);
   assert(back.row("ana").score >= saved + 10 && back.row("ana").gold >= 1);
-  ok("panetone de ouro vale 10");
+  ok("panetone de ouro vale 10, mesmo com o placar oculto");
 
   back.ws.send("{lixo"); back.ws.send("null"); back.go("x", 1e999);
   await sleep(300);
