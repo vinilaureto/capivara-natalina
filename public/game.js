@@ -601,7 +601,15 @@ function frame(now) {
   vg.imageSmoothingEnabled = false;
   vg.drawImage(low, 0, 0, view.width, view.height);
 
-  if (inside) drawPhotos();
+  if (inside) {
+    drawPhotos();
+    // A calopsita fica na frente da moldura, e as fotos acabaram de cobri-la.
+    vg.imageSmoothingEnabled = false;
+    vg.save();
+    vg.scale(scale, scale);
+    drawObstacle(vg, bird, calmTime);
+    vg.restore();
+  }
 
   const size = Math.max(11, Math.min(17, 11 * cssScale));
   for (const p of here) if (p.id !== myId) label(p.name, p.x, nameY(p), "#ffffff", size);
@@ -720,7 +728,7 @@ function fillPhotoBox() {
   const p = photos.get(openFrame);
   $("photoTitle").textContent = p ? `Foto de ${p.by}` : "Moldura vazia";
   $("photoText").textContent = p
-    ? "Qualquer pessoa na casinha pode trocar ou tirar esta foto."
+    ? "Qualquer pessoa na casinha pode trocar ou remover esta foto."
     : "Todo mundo que entrar na casinha vê a foto que você puser aqui, e pode trocar.";
   $("photoImg").hidden = !p;
   if (p) { $("photoImg").src = p.img.src; $("photoImg").alt = `Foto de ${p.by}`; }

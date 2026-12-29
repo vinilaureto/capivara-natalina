@@ -119,16 +119,16 @@
         const fig = document.createElement("figure"), img = new Image(), button = document.createElement("button");
         img.src = `${location.origin}/fotos/${p.frame}?v=${p.v}`;
         img.alt = `Foto na moldura ${p.frame + 1}`;
-        button.textContent = "Tirar foto";
+        button.textContent = "Remover";
         button.addEventListener("click", async () => {
-          if (!confirm(`Tirar da parede a foto de ${p.by}? Ela é apagada e não dá para desfazer.`)) return;
+          if (!confirm(`Remover da parede a foto de ${p.by}? Ela é apagada e não dá para desfazer.`)) return;
           button.disabled = true;
           const res = await fetch(`${location.origin}/admin/tirar-foto`, {
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ frame: p.frame }),
           }).catch(() => null);
           button.disabled = false;
           $("result").className = res?.ok ? "" : "bad";
-          $("result").textContent = res?.ok ? "Foto tirada da parede." : "Não deu para tirar a foto. Tente de novo.";
+          $("result").textContent = res?.ok ? "Foto removida da parede." : "Não deu para remover a foto. Tente de novo.";
           refresh();
         });
         fig.append(img, Object.assign(document.createElement("figcaption"), { textContent: `De ${p.by}` }), button);
