@@ -1,8 +1,8 @@
 # Capivara Natalina
 
-Jogo multiplayer de navegador: cada jogador é uma capivara e corre para pegar os panetones que caem na neve.
+Jogo multiplayer de navegador: cada jogador é uma capivara e corre para pegar as Cocas Zero geladas que caem na areia. O tema muda com a época do ano; agora é verão.
 
-![Mapa nevado com árvore de Natal, duas capivaras de gorro e uma mensagem da Godvara, a capivara deus](docs/tela.png)
+![Mapa de areia com coqueiros, um guarda-sol gigante no centro, a casinha e capivaras de chapéu, uma delas nadando no mar](docs/tela.png)
 
 ## Rodar na sua máquina
 
@@ -24,7 +24,7 @@ Na primeira vez, confirme a criação da tabela do banco local. Depois abra <htt
 
 ## Como jogar
 
-Ande com as setas ou WASD; no celular, arraste o dedo. O panetone comum vale 1 ponto e o de ouro, raro, vale 10. A porta da casinha leva a um quarto, onde também cai panetone, com menos frequência, quando há alguém dentro; para sair, desça pelo capacho. Enter abre o chat: a fala aparece como balão sobre a capivara e não fica salva.
+Ande com as setas ou WASD; no celular, arraste o dedo. A Coca Zero vale 1 ponto e o drink de ouro, raro, vale 10. O líquido do drink muda de cor. No mar, a capivara nada, mas quem fica 10 segundos seguidos na água leva um beliscão do caranguejo: perde 1 ponto e fica 20 segundos sem andar. A porta da casinha leva a um quarto, onde também cai Coca, com menos frequência, quando há alguém dentro; para sair, desça pelo capacho. Enter abre o chat: a fala aparece como balão sobre a capivara e não fica salva.
 
 O nome identifica a pontuação: quem volta com o mesmo nome continua de onde parou. Não há senha, então um nome que não esteja jogando pode ser usado por qualquer pessoa.
 
@@ -34,7 +34,7 @@ O jogo roda em um [Worker](https://developers.cloudflare.com/workers/) da Cloudf
 
 | Arquivo | O que tem |
 | --- | --- |
-| `public/shared.js` | Regras, mapa e física, usados pelo servidor e pelo navegador. Pontos, velocidade e tempo entre panetones ficam aqui |
+| `public/shared.js` | Regras, mapa e física, usados pelo servidor e pelo navegador. Pontos, velocidade e tempo entre itens ficam aqui |
 | `public/game.js` | Rede, controles e desenho na tela |
 | `public/art.js` | Toda a pixel art, desenhada por código |
 | `src/index.js` | Worker e Durable Object `Sala`, onde a partida acontece |
@@ -50,7 +50,7 @@ Dentro da casinha, clique em uma moldura para pôr uma foto do seu computador. T
 
 ## Mudar o tema do mapa
 
-O lado de fora muda com a época: agora é Natal, depois pode ser verão. A casinha é a parte fixa: **todo tema precisa ter uma casinha em um canto do mapa, com a porta que leva ao quarto e os nomes de quem está dentro em cima dela**. Ao trocar o tema:
+O lado de fora muda com a época: já foi Natal e agora é verão. A casinha é a parte fixa: **todo tema precisa ter uma casinha em um canto do mapa, com a porta que leva ao quarto e os nomes de quem está dentro em cima dela**. Ao trocar o tema:
 
 - **Pode mudar:** o chão, os outros objetos, as cores e o desenho da casinha, e o canto em que ela fica.
 - **Não mude:** o objeto `CABIN` precisa continuar em `OBSTACLES`, e as portas (`DOORS`) precisam continuar funcionando, em `public/shared.js`.
@@ -59,9 +59,9 @@ O lado de fora muda com a época: agora é Natal, depois pode ser verão. A casi
 
 A porta é calculada a partir de `CABIN`, então ela acompanha a casinha se você mudar `x` e `y`. O `npm test` falha se a casinha sumir ou se a porta parar de funcionar.
 
-O quarto é o mesmo em todos os temas, então não ponha nele enfeites de época. **O que cai do lado de fora é o que cai no quarto**, com os mesmos pontos e a mesma raridade: `spawnIn`, em `src/index.js`, serve às duas salas. Só a frequência muda: a cada 5 segundos fora (`SPAWN_MS`) e a cada 10 no quarto (`HOUSE_SPAWN_MS`), em `public/shared.js`. Se o tema trocar o panetone por outra coisa, ela vale nos dois lugares.
+O quarto é o mesmo em todos os temas, então não ponha nele enfeites de época. **O que cai do lado de fora é o que cai no quarto**, com os mesmos pontos e a mesma raridade: `spawnIn`, em `src/index.js`, serve às duas salas. Só a frequência muda: a cada 5 segundos fora (`SPAWN_MS`) e a cada 10 no quarto (`HOUSE_SPAWN_MS`), em `public/shared.js`. Se o tema trocar a Coca por outra coisa, ela vale nos dois lugares.
 
-Os móveis ficam em `HOUSE_OBSTACLES`: os que têm `soft: true` não são sólidos, e a capivara pode se esconder atrás deles. O teste confere se todo panetone do quarto pode ser alcançado. A janela segue a hora do computador de cada jogador (`drawWindow`, em `public/art.js`), quem para na cadeira do computador senta para trabalhar, e clicar no gato, no cachorro, na calopsita ou no aquário faz eles falarem.
+Os móveis ficam em `HOUSE_OBSTACLES`: os que têm `soft: true` não são sólidos, e a capivara pode se esconder atrás deles. O teste confere se todo item do quarto pode ser alcançado. A janela segue a hora do computador de cada jogador (`drawWindow`, em `public/art.js`), quem para na cadeira do computador senta para trabalhar, e clicar no gato, no cachorro, na calopsita ou no aquário faz eles falarem.
 
 ## Tela /admin
 

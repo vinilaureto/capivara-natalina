@@ -1,5 +1,5 @@
 // Toda a arte do jogo é desenhada por código em telas pequenas, pixel a pixel.
-import { WORLD, OBSTACLES, HOUSE_OBSTACLES } from "./shared.js";
+import { WORLD, OBSTACLES, HOUSE_OBSTACLES, inSea, shore } from "./shared.js";
 
 // ---------- pincéis ----------
 
@@ -69,16 +69,36 @@ function seeded(seed) {
 // ---------- capivara ----------
 
 const FUR = "#a8713f", FUR_LIGHT = "#c08a52", FUR_DARK = "#81522c", SNOUT = "#6b4226";
-const INK = "#3a2116", RED = "#d6453d", RED_DARK = "#a82f33", WHITE = "#f7f4ea";
+const INK = "#3a2116", RED = "#d6453d", WHITE = "#f7f4ea";
 
-const SCARVES = [
+const STRAW = "#f0cf7a", STRAW_DARK = "#c99a45";
+
+/** Cores das flores do colar. */
+const FLOWERS = [
   ["#2f9e63", "#207547"], ["#3b7dd8", "#2a5aa3"], ["#f0b13c", "#c4832a"], ["#a95bd0", "#7d3da0"],
   ["#22b0b5", "#187f86"], ["#ee7fa6", "#c2567e"], ["#f2f0e6", "#c3c4c9"], ["#ec7a32", "#b95722"],
 ];
 
 export const CAPY = { w: 40, h: 40, footX: 20, footY: 36 };
 
-function capySide([scarf, scarfDark], f) {
+/** Colar havaiano: florzinhas nas posições dadas, com miolo claro. */
+function lei(g, points, y, color, dark) {
+  points.forEach(([px, py], i) => {
+    rect(g, px, py + y, 3, 3, i % 2 ? dark : color);
+    rect(g, px + 1, py + 1 + y, 1, 1, "#fff6cf");
+  });
+}
+
+/** Chapéu de palha visto de frente ou de costas. */
+function strawHat(g, y) {
+  block(g, 13, 2 + y, 14, 7, STRAW, 2);
+  rect(g, 13, 7 + y, 14, 2, RED);
+  block(g, 7, 9 + y, 26, 3, STRAW, 1);
+  rect(g, 8, 11 + y, 24, 1, STRAW_DARK);
+  for (const x of [16, 20, 24]) rect(g, x, 3 + y, 1, 3, STRAW_DARK);
+}
+
+function capySide([flower, flowerDark], f) {
   // f: 0 parado, 1 e 2 passos alternados
   const up = f === 0 ? 0 : 1;
   return sprite(CAPY.w, CAPY.h, INK, (g) => {
@@ -102,32 +122,23 @@ function capySide([scarf, scarfDark], f) {
     rect(g, 28, 15 + y, 2, 3, INK);
     rect(g, 28, 15 + y, 1, 1, WHITE);
     block(g, 19, 10 + y, 4, 5, FUR_DARK, 1);
-    // cachecol
-    rect(g, 18, 21 + y, 5, 5, scarf);
-    rect(g, 22, 24 + y, 8, 3, scarf);
-    rect(g, 18, 25 + y, 11, 1, scarfDark);
-    rect(g, 18, 26 + y, 4, 5, scarf);
-    rect(g, 18, 30 + y, 4, 1, scarfDark);
-    // gorro
-    rect(g, 23, 8 + y, 10, 3, WHITE);
-    rect(g, 24, 5 + y, 8, 3, RED);
-    rect(g, 23, 3 + y, 6, 3, RED);
-    rect(g, 21, 3 + y, 4, 2, RED_DARK);
-    rect(g, 18, 4 + y, 4, 4, WHITE);
+    lei(g, [[17, 20], [18, 23], [21, 25], [24, 26], [27, 25]], y, flower, flowerDark);
+    // chapéu de palha
+    block(g, 22, 3 + y, 11, 6, STRAW, 2);
+    rect(g, 22, 7 + y, 11, 2, RED);
+    block(g, 17, 9 + y, 21, 3, STRAW, 1);
+    rect(g, 18, 11 + y, 19, 1, STRAW_DARK);
+    rect(g, 25, 4 + y, 1, 3, STRAW_DARK); rect(g, 29, 4 + y, 1, 3, STRAW_DARK);
   });
 }
 
-function capyFront([scarf, scarfDark], f) {
+function capyFront([flower, flowerDark], f) {
   const y = f === 0 ? 0 : -1;
   return sprite(CAPY.w, CAPY.h, INK, (g) => {
     rect(g, 12, 31, 5, f === 1 ? 3 : 5, SNOUT);
     rect(g, 23, 31, 5, f === 2 ? 3 : 5, SNOUT);
     block(g, 9, 18 + y, 22, 15, FUR, 4);
     block(g, 14, 25 + y, 12, 7, FUR_LIGHT, 2);
-    rect(g, 12, 25 + y, 16, 3, scarf);
-    rect(g, 12, 27 + y, 16, 1, scarfDark);
-    rect(g, 22, 27 + y, 4, 5, scarf);
-    rect(g, 22, 31 + y, 4, 1, scarfDark);
     block(g, 9, 10 + y, 4, 5, FUR_DARK, 1);
     block(g, 27, 10 + y, 4, 5, FUR_DARK, 1);
     block(g, 11, 10 + y, 18, 16, FUR, 2);
@@ -139,16 +150,12 @@ function capyFront([scarf, scarfDark], f) {
     rect(g, 26, 14 + y, 2, 3, INK);
     rect(g, 12, 14 + y, 1, 1, WHITE);
     rect(g, 26, 14 + y, 1, 1, WHITE);
-    rect(g, 13, 9 + y, 14, 3, WHITE);
-    rect(g, 14, 6 + y, 12, 3, RED);
-    rect(g, 16, 4 + y, 10, 2, RED);
-    rect(g, 19, 3 + y, 8, 2, RED);
-    rect(g, 24, 5 + y, 4, 2, RED_DARK);
-    rect(g, 26, 6 + y, 4, 4, WHITE);
+    lei(g, [[10, 24], [13, 26], [16, 28], [19, 28], [22, 28], [25, 26], [28, 24]], y, flower, flowerDark);
+    strawHat(g, y);
   });
 }
 
-function capyBack([scarf, scarfDark], f) {
+function capyBack([flower, flowerDark], f) {
   const y = f === 0 ? 0 : -1;
   return sprite(CAPY.w, CAPY.h, INK, (g) => {
     rect(g, 12, 31, 5, f === 1 ? 3 : 5, SNOUT);
@@ -156,31 +163,23 @@ function capyBack([scarf, scarfDark], f) {
     block(g, 11, 10 + y, 18, 14, FUR, 2);
     block(g, 9, 10 + y, 4, 5, FUR_DARK, 1);
     block(g, 27, 10 + y, 4, 5, FUR_DARK, 1);
-    rect(g, 13, 9 + y, 14, 3, WHITE);
-    rect(g, 14, 6 + y, 12, 3, RED);
-    rect(g, 14, 4 + y, 10, 2, RED);
-    rect(g, 13, 3 + y, 8, 2, RED);
-    rect(g, 12, 5 + y, 4, 2, RED_DARK);
-    rect(g, 10, 6 + y, 4, 4, WHITE);
+    strawHat(g, y);
     block(g, 9, 20 + y, 22, 13, FUR, 4);
     block(g, 13, 24 + y, 14, 4, FUR_LIGHT, 2);
     rect(g, 14, 30 + y, 12, 2, FUR_DARK);
-    rect(g, 11, 19 + y, 18, 3, scarf);
-    rect(g, 11, 21 + y, 18, 1, scarfDark);
-    rect(g, 13, 21 + y, 4, 6, scarf);
-    rect(g, 13, 26 + y, 4, 1, scarfDark);
+    lei(g, [[10, 19], [13, 20], [16, 20], [19, 20], [22, 20], [25, 20], [28, 19]], y, flower, flowerDark);
   });
 }
 
 const capyCache = new Map();
 
-/** Quadros [direção][passo] da capivara; a cor do cachecol sai do nome. */
+/** Quadros [direção][passo] da capivara; a cor do colar de flores sai do nome. */
 export function capyFor(name) {
   let hash = 7;
   for (const ch of name.toLowerCase()) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-  const i = hash % SCARVES.length;
+  const i = hash % FLOWERS.length;
   if (!capyCache.has(i)) {
-    const s = SCARVES[i], frames = [0, 1, 2];
+    const s = FLOWERS[i], frames = [0, 1, 2];
     const right = frames.map((f) => capySide(s, f));
     capyCache.set(i, [
       frames.map((f) => capyFront(s, f)), right.map(flip), right, frames.map((f) => capyBack(s, f)),
@@ -221,49 +220,64 @@ export const GODVARA = sprite(56, 48, "#6b4a1c", (g) => {
   rect(g, 10, 43, 36, 3, "#cfd9ea");
 });
 
-// ---------- panetone ----------
+// ---------- itens ----------
 
-function panetone(c) {
-  return sprite(22, 22, c.ink, (g) => {
-    oval(g, 11, 8, 9, 6.5, c.crust);
-    rect(g, 3, 7, 16, 4, c.crust);
-    oval(g, 9, 6, 5, 2.6, c.shine);
-    for (const [x, y, k] of [[6, 7, 0], [10, 4, 1], [14, 7, 0], [11, 9, 1], [16, 9, 1], [5, 10, 1]]) {
-      rect(g, x, y, 2, 2, c.fruit[k]);
+/** Lata de cola zero gelada: preta e vermelha, com letreiro branco cursivo e gotinhas. */
+export const COLA = sprite(22, 22, "#0d0c10", (g) => {
+  const colors = { s: "#eef2f5", S: "#a9b3bd", k: "#1d1b21", h: "#4a4752", r: "#e61d2b", R: "#b3121f", w: "#ffffff", d: "#a8e4f7" };
+  [
+    "...sSSSSs...", "..ssssssss..", ".SSSSSSSSSS.",
+    "hkkkkkkkkkkk", "hkdkkkkkkkdk", "rrrrrrrrrrrR", "rrwwwrrrrrrR", "rwrrwrrrrrrR", "rwrrrwwrwwwR", "rwrrwrwwrrwR", "rrwwrwwrwwwR",
+    "rrrrrrrrrrrR", "wwwrrrrrwwwR", "hkkwwwwwkkkk", "hkkkkkkkkkkk", "hwwkwwkwkwwk", "hkwkwkkwkwwk", "hkkkkdkkkkkk", ".SSSSSSSSSS.", "..ssssssss..",
+  ].forEach((row, y) => [...row].forEach((c, x) => { if (c !== ".") rect(g, x + 5, y + 1, 1, 1, colors[c]); }));
+});
+
+/** Drink raro: a taça é sempre dourada, e a cor do líquido varia. */
+function drink(liquid, light) {
+  return sprite(22, 22, "#7a4a08", (g) => {
+    for (let i = 0; i < 7; i++) rect(g, 14 + Math.floor(i / 2), 6 - i, 2, 1, i % 2 ? "#ffffff" : "#ff7d9b"); // canudo
+    for (let i = 0; i < 9; i++) {
+      rect(g, 3 + i, 6 + i, 16 - i * 2, 1, "#f7c531"); // vidro dourado
+      if (i < 7) rect(g, 4 + i, 6 + i, 14 - i * 2, 1, i < 2 ? light : liquid);
     }
-    rect(g, 4, 11, 14, 9, c.paper);
-    for (let x = 6; x < 18; x += 4) rect(g, x, 11, 1, 9, c.fold);
-    rect(g, 4, 14, 14, 3, c.ribbon);
-    rect(g, 10, 13, 2, 5, c.bow);
+    rect(g, 7, 9, 2, 2, "#ffffff"); rect(g, 12, 8, 2, 2, "#ffffff"); // gelo
+    rect(g, 10, 14, 2, 4, "#e0a11d");
+    rect(g, 6, 18, 10, 2, "#f7c531"); rect(g, 7, 18, 6, 1, "#fff3a8");
+    oval(g, 4.5, 5.5, 3.5, 3.5, "#7ccf4f"); oval(g, 4.5, 5.5, 2.2, 2.2, "#e9f7a8"); // limão
   });
 }
+const DRINKS = [
+  ["#ffb52e", "#ffe28a"], ["#ff5fa2", "#ffb0d0"], ["#2f9df0", "#9fdcff"], ["#36bf6a", "#a5efb4"], ["#ff6b3d", "#ffb48a"], ["#9a5cf0", "#d3b2ff"],
+].map(([liquid, light]) => drink(liquid, light));
 
-export const PANETONE = panetone({
-  ink: "#4a2415", crust: "#c97a35", shine: "#eba95b", fruit: ["#d6453d", "#3f9c58"],
-  paper: "#f3e3c3", fold: "#d3b98f", ribbon: "#d6453d", bow: "#8f2731",
+/** A cor sai do número do item, então todo mundo vê o mesmo drink. */
+export const drinkFor = (id) => DRINKS[id % DRINKS.length];
+
+/** Caranguejo beliscando para a esquerda, com as garras para cima. */
+export const CRAB = sprite(30, 22, "#5a1a16", (g) => {
+  const RED = "#ee5a3c", LIGHT = "#ff9272", DARK = "#b93a26";
+  for (const [x, y] of [[8, 16], [11, 18], [20, 18], [23, 16]]) { rect(g, x, y, 2, 3, DARK); rect(g, x + (x < 15 ? -1 : 1), y + 2, 2, 1, DARK); } // patas
+  oval(g, 16, 13, 8, 5.5, RED); oval(g, 15, 11, 5, 2, LIGHT);
+  for (const x of [13, 18]) { rect(g, x, 5, 1, 4, DARK); rect(g, x - 1, 3, 3, 3, "#ffffff"); rect(g, x - 1, 4, 2, 2, "#1a1420"); } // olhos
+  rect(g, 14, 15, 4, 1, "#7a2018");
+  // garra da frente, aberta em cima da capivara, e a de trás
+  rect(g, 6, 10, 4, 2, DARK); oval(g, 4.5, 7, 3.6, 4.2, RED); rect(g, 1, 5, 4, 2, "#ffffff"); g.clearRect(1, 5, 4, 2); rect(g, 4, 4, 2, 1, LIGHT);
+  rect(g, 22, 10, 3, 2, DARK); oval(g, 25.5, 7, 3, 3.6, RED); g.clearRect(25, 2, 1, 4); rect(g, 26, 5, 1, 2, LIGHT);
 });
-export const PANETONE_GOLD = panetone({
-  ink: "#7a4a08", crust: "#f7c531", shine: "#fff3a8", fruit: ["#fffbe0", "#e79a12"],
-  paper: "#ffdf62", fold: "#dc9c1b", ribbon: "#fff6c9", bow: "#dc9c1b",
-});
+/** O mesmo caranguejo vindo da esquerda, para quem está na beirada direita do mapa. */
+export const CRAB_LEFT = flip(CRAB);
 
 // ---------- cenário ----------
 
-const PINE_INK = "#16323a", ROOM_INK = "#4a2a1c";
+const LEAF_INK = "#1f4a33", ROOM_INK = "#4a2a1c";
 
-/** Camadas de pinheiro com neve, de cima para baixo. */
-function pineLayers(g, cx, layers, greens, snow) {
-  for (const [top, h, half] of layers) {
-    for (let i = 0; i < h; i++) {
-      const w = Math.max(1, Math.round((half * (i + 1)) / h));
-      const y = top + i;
-      rect(g, cx - w, y, w * 2, 1, greens[0]);
-      rect(g, cx, y, w, 1, greens[1]);
-      if (snow && i < h * 0.45) rect(g, cx - w, y, Math.ceil(w * 1.3), 1, snow);
-    }
-    const y = top + h;
-    for (let x = cx - half + 1; x < cx + half - 1; x += 4) rect(g, x, y, 2, 1, x < cx ? greens[0] : greens[1]);
-    if (snow) for (let x = cx - half; x < cx + half - 2; x += 6) rect(g, x, y - 2, 3, 1, snow);
+/** Folha de coqueiro: arco que sai do topo do tronco e cai na ponta. */
+function frond(g, cx, cy, dx, drop, color, dark) {
+  const n = Math.abs(dx);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, x = cx + Math.sign(dx) * i, y = Math.round(cy - Math.sin(t * Math.PI * 0.75) * 7 + drop * t * t);
+    rect(g, x, y, 1, 2, color);
+    if (i % 2) rect(g, x, y + 2, 1, Math.round(2 + 3 * (1 - t)), dark);
   }
 }
 
@@ -279,44 +293,55 @@ function drawCounter(g, w) {
 }
 
 const art = {
-  pine: sprite(38, 52, PINE_INK, (g) => {
-    rect(g, 16, 42, 6, 8, "#6b4226");
-    rect(g, 19, 42, 3, 8, "#4d2d1b");
-    pineLayers(g, 19, [[24, 18, 16], [13, 17, 13], [3, 15, 9]], ["#2f7a5b", "#215c4a"], "#edf5fb");
-  }),
-  tree: sprite(80, 112, PINE_INK, (g) => {
-    rect(g, 34, 98, 12, 12, "#6b4226");
-    rect(g, 40, 98, 6, 12, "#4d2d1b");
-    pineLayers(g, 40, [[68, 30, 37], [50, 30, 31], [32, 28, 24], [15, 24, 16]], ["#2b7d52", "#1e6044"], null);
-    for (const [y, half] of [[37, 13], [57, 18], [77, 25], [94, 31]]) {
-      for (let x = -half; x <= half; x++) {
-        rect(g, 40 + x, y - Math.round((1 - (x / half) ** 2) * -4), 1, 2, "#f0b13c");
-      }
+  palm: sprite(48, 60, LEAF_INK, (g) => {
+    // tronco levemente curvo, com anéis
+    for (let i = 0; i < 38; i++) {
+      const x = 22 + Math.round(Math.sin((i / 38) * 1.7) * 4), w = 4 + Math.floor(i / 16);
+      rect(g, x - 1, 19 + i, w, 1, "#b58350"); rect(g, x + w - 3, 19 + i, 2, 1, "#8f6238");
+      if (i % 5 === 0) rect(g, x - 1, 19 + i, w, 1, "#75502c");
     }
-    // estrela
-    rect(g, 38, 3, 4, 14, "#ffd84d");
-    rect(g, 33, 7, 14, 4, "#ffd84d");
-    rect(g, 35, 11, 10, 3, "#f0b13c");
-    rect(g, 38, 6, 3, 5, "#fff6c9");
+    frond(g, 23, 17, -20, 17, "#3f9a4e", "#2c7a40"); frond(g, 23, 17, 21, 17, "#3f9a4e", "#2c7a40");
+    frond(g, 23, 16, -21, 7, "#57b85a", "#379048"); frond(g, 23, 16, 22, 7, "#57b85a", "#379048");
+    frond(g, 23, 14, -14, -2, "#7bd36c", "#4aa653"); frond(g, 23, 14, 15, -2, "#7bd36c", "#4aa653");
+    for (const [x, y] of [[20, 20], [26, 20], [23, 22]]) { oval(g, x, y, 2.6, 2.6, "#7a4b2a"); rect(g, x - 1, y - 1, 1, 1, "#b58350"); }
+  }),
+  // guarda-sol gigante no centro, com uma mesinha redonda em volta do cabo
+  parasol: sprite(90, 110, "#5a2f26", (g) => {
+    rect(g, 43, 36, 4, 66, "#f3e3c3"); rect(g, 46, 36, 1, 66, "#c9ab80");
+    const colors = ["#ff6f59", "#fff6e3", "#ffc94d", "#fff6e3", "#2fb5b0", "#fff6e3", "#ff6f59", "#fff6e3"];
+    for (let i = 0; i < 36; i++) {
+      const half = Math.round(42 * Math.sqrt(1 - (1 - i / 36) ** 2)) + 1;
+      for (let x = -half; x < half; x++) rect(g, 45 + x, 6 + i, 1, 1, colors[Math.min(7, Math.floor(((x / half + 1) / 2) * 8))]);
+    }
+    for (let k = 0; k < 8; k++) for (let i = 0; i < 4; i++) rect(g, 3 + k * 10.5 + i, 42 + i, Math.max(1, 10 - i * 2), 1, colors[k]); // babado
+    for (let x = -38; x < 38; x++) rect(g, 45 + x, 41, 1, 1, "#d9a37a");
+    rect(g, 43, 2, 4, 5, "#ffc94d");
+    // mesa com coco gelado e fatia de melancia
+    oval(g, 45, 90, 19, 6, "#c98a52"); oval(g, 45, 89, 18, 5, "#e5ad72");
+    rect(g, 32, 95, 3, 11, "#8a5230"); rect(g, 56, 95, 3, 11, "#8a5230"); rect(g, 43, 95, 4, 13, "#a8693c");
+    oval(g, 35, 84, 5, 5, "#6fae4a"); rect(g, 32, 80, 6, 2, "#fff6e3"); rect(g, 36, 75, 1, 6, "#ff7d9b");
+    for (let i = 0; i < 6; i++) rect(g, 51 + i, 82 + i, 12 - i * 2, 1, "#f0524f"); rect(g, 50, 81, 14, 1, "#58b05c"); rect(g, 54, 83, 1, 1, INK); rect(g, 58, 83, 1, 1, INK);
   }),
   cabin: sprite(96, 82, "#2b1a18", (g) => {
     rect(g, 9, 36, 78, 44, "#8a5432");
     for (let y = 40; y < 80; y += 5) rect(g, 9, y, 78, 1, "#663a24");
     for (let y = 36; y < 80; y += 10) { rect(g, 9, y, 3, 5, "#a96c41"); rect(g, 84, y, 3, 5, "#663a24"); }
-    rect(g, 70, 4, 10, 20, "#8b4a42");
-    rect(g, 70, 10, 10, 1, "#6a332f");
-    rect(g, 70, 16, 10, 1, "#6a332f");
-    rect(g, 68, 2, 14, 4, "#edf5fb");
     for (let i = 0; i < 30; i++) {
       const w = 24 + Math.round(i * 0.8);
-      rect(g, 48 - w, 11 + i, w * 2, 1, i < 21 ? "#edf5fb" : i < 25 ? "#c9dbec" : "#9b3b38");
+      rect(g, 48 - w, 11 + i, w * 2, 1, i % 6 < 4 ? "#a8443d" : "#8f3532");
     }
-    // telhas aparecendo sob a neve
-    for (let i = 21; i < 30; i += 4) {
+    // telhas
+    for (let i = 3; i < 30; i += 6) {
       const w = 24 + Math.round(i * 0.8);
-      for (let x = 48 - w + (i % 8 ? 2 : 5); x < 48 + w - 3; x += 7) rect(g, x, 11 + i, 1, 3, i < 25 ? "#a9bfd6" : "#74282a");
+      for (let x = 48 - w + (i % 8 ? 2 : 5); x < 48 + w - 3; x += 7) rect(g, x, 11 + i, 1, 3, "#74282a");
     }
-    for (let x = 6; x < 90; x += 9) rect(g, x, 36, 5, 3 + (x % 4), "#edf5fb");
+    for (let x = 6; x < 90; x += 9) rect(g, x, 36, 5, 2, "#74282a");
+    // caixa do ar-condicionado no telhado; a hélice gira em `drawObstacle`
+    rect(g, 63, 14, 3, 3, "#5d6b78"); rect(g, 76, 14, 3, 3, "#5d6b78");
+    block(g, 60, 1, 22, 14, "#2b1a18", 1);
+    block(g, 61, 2, 20, 12, "#eef2f3", 1); rect(g, 61, 12, 20, 2, "#c3ccd2");
+    oval(g, 67.5, 7.5, 5, 5, "#5d6b78"); oval(g, 67.5, 7.5, 4, 4, "#2f3a44");
+    for (let y = 4; y < 11; y += 2) rect(g, 75, y, 4, 1, "#9aa7b0");
     // base de pedra
     for (let x = 9, i = 0; x < 87; x += 8, i++) {
       rect(g, x, 74, Math.min(8, 87 - x), 6, i % 2 ? "#9a9aa8" : "#868695");
@@ -325,9 +350,7 @@ const art = {
     block(g, 40, 50, 16, 30, "#4d2d1b", 2);
     rect(g, 42, 53, 12, 27, "#a5423b");
     rect(g, 51, 66, 2, 2, "#f0b13c");
-    oval(g, 48, 59, 5, 5, "#2f7a5b");
-    oval(g, 48, 59, 2.2, 2.2, "#a5423b");
-    rect(g, 47, 62, 3, 2, "#f0b13c");
+    rect(g, 44, 56, 8, 8, "#b9564c"); rect(g, 44, 67, 8, 10, "#b9564c");
     for (const x of [17, 65]) {
       rect(g, x, 51, 15, 14, "#4d2d1b");
       rect(g, x + 2, 53, 11, 10, "#ffd26b");
@@ -335,33 +358,37 @@ const art = {
       rect(g, x + 7, 53, 1, 10, "#4d2d1b");
       rect(g, x + 2, 58, 11, 1, "#4d2d1b");
       rect(g, x - 1, 67, 17, 5, "#a8693c");
-      rect(g, x - 1, 64, 17, 3, "#edf5fb");
+      rect(g, x - 1, 64, 17, 3, "#d9a968");
       for (let i = 0; i < 4; i++) { rect(g, x + i * 4, 64, 3, 3, "#5a9a5b"); rect(g, x + 1 + i * 4, 63, 2, 2, i % 2 ? "#f3c66a" : "#e8796f"); }
     }
   }),
-  snowman: sprite(30, 38, "#6d86a8", (g) => {
-    oval(g, 15, 28, 10, 8.5, "#f4f8fc");
-    oval(g, 18, 30, 6, 5, "#d5e3f0");
-    oval(g, 15, 15, 7, 7, "#f4f8fc");
-    rect(g, 9, 20, 13, 3, "#2f9e63");
-    rect(g, 18, 22, 3, 6, "#207547");
-    rect(g, 12, 13, 2, 2, "#26303f");
-    rect(g, 17, 13, 2, 2, "#26303f");
-    rect(g, 15, 16, 6, 2, "#ec7a32");
-    rect(g, 14, 25, 2, 2, "#26303f");
-    rect(g, 14, 30, 2, 2, "#26303f");
-    rect(g, 8, 7, 14, 2, "#26303f");
-    rect(g, 10, 1, 10, 7, "#26303f");
-    rect(g, 10, 5, 10, 2, "#d6453d");
+  // castelo de areia com balde e pazinha
+  castle: sprite(42, 42, "#8a5a2c", (g) => {
+    const SAND = "#f2cf8a", MID = "#dcb068", DARK = "#b98842";
+    block(g, 5, 22, 30, 17, SAND, 2);
+    for (const [x, y, h] of [[3, 16, 23], [27, 16, 23], [14, 9, 26]]) {
+      rect(g, x, y, 11, h, SAND); rect(g, x + 8, y, 3, h, MID);
+      for (let k = 0; k < 3; k++) rect(g, x + k * 4, y - 3, 3, 3, SAND);
+      rect(g, x + 4, y + 5, 2, 4, DARK);
+    }
+    block(g, 16, 29, 7, 10, DARK, 2);
+    rect(g, 5, 37, 30, 2, MID);
+    rect(g, 19, 1, 1, 7, "#fff6e3"); rect(g, 20, 1, 6, 4, "#ff6f59");
+    rect(g, 33, 30, 7, 9, "#2fb5b0"); rect(g, 32, 29, 9, 2, "#8ce0da");
   }),
-  lamp: sprite(16, 46, "#1c2733", (g) => {
-    rect(g, 7, 14, 3, 28, "#3c4c5e");
-    rect(g, 5, 41, 7, 3, "#3c4c5e");
-    rect(g, 4, 5, 9, 10, "#ffd26b");
-    rect(g, 6, 7, 4, 5, "#fff6c9");
-    rect(g, 3, 3, 11, 2, "#edf5fb");
-    rect(g, 5, 2, 7, 1, "#edf5fb");
-    rect(g, 6, 18, 5, 3, "#d6453d");
+  // tocha de bambu; a chama é desenhada em `drawObstacle`
+  torch: sprite(16, 46, "#4a3218", (g) => {
+    rect(g, 7, 14, 3, 30, "#d9a95a"); rect(g, 9, 14, 1, 30, "#b07c36");
+    for (const y of [20, 27, 34, 41]) rect(g, 6, y, 5, 1, "#8a5c28");
+    block(g, 4, 9, 9, 7, "#b07c36", 1); rect(g, 4, 11, 9, 1, "#7a5024");
+  }),
+  // boia de flamingo, balançando no mar
+  flamingo: sprite(42, 42, "#8f2c58", (g) => {
+    oval(g, 20, 31, 18, 7, "#ff7fae"); oval(g, 20, 29, 11, 3.5, "#2ba7c4"); oval(g, 20, 34, 15, 3, "#ff9dc1");
+    rect(g, 28, 12, 5, 18, "#ff7fae"); rect(g, 28, 12, 1, 16, "#ffb3cf");
+    oval(g, 30, 10, 6, 5, "#ff7fae"); rect(g, 33, 9, 2, 2, INK);
+    rect(g, 36, 10, 4, 3, "#fff6e3"); rect(g, 37, 12, 3, 3, "#3a2116");
+    block(g, 3, 22, 8, 8, "#ff9dc1", 2);
   }),
   // A cama tem duas camadas: a capivara fica entre a cabeceira e a colcha.
   bedBack: sprite(50, 76, ROOM_INK, (g) => {
@@ -755,28 +782,23 @@ const art = {
       "...yoFFFoyoFFFoy...",
     ].forEach((row, y) => [...row].forEach((k, x) => { if (k !== ".") rect(g, x + 1, y + 1, 1, 1, colors[k]); }));
   }),
-  gifts: [["#d6453d", "#a82f33", "#ffe08a"], ["#3b7dd8", "#2a5aa3", "#f7f4ea"], ["#f0b13c", "#c4832a", "#d6453d"]]
-    .map(([a, b, ribbon]) => sprite(20, 20, "#2b1a28", (g) => {
-      rect(g, 3, 8, 14, 10, a);
-      rect(g, 3, 14, 14, 4, b);
-      rect(g, 2, 6, 16, 4, a);
-      rect(g, 9, 6, 3, 12, ribbon);
-      rect(g, 5, 3, 4, 3, ribbon);
-      rect(g, 12, 3, 4, 3, ribbon);
-      rect(g, 9, 4, 3, 2, ribbon);
+  // banquinhos de praia: pés de bambu e almofada listrada
+  seats: [["#ff6f59", "#d04f3c"], ["#2fb5b0", "#1f8a86"], ["#ffc94d", "#d79a2b"], ["#f07fa8", "#c2567e"]]
+    .map(([color, dark]) => sprite(22, 22, "#4a2f1e", (g) => {
+      for (const x of [4, 15]) { rect(g, x, 11, 3, 9, "#d9a95a"); rect(g, x + 2, 11, 1, 9, "#b07c36"); }
+      rect(g, 9, 13, 3, 7, "#b07c36"); rect(g, 5, 16, 12, 1, "#b07c36");
+      block(g, 2, 6, 18, 7, dark, 3);
+      oval(g, 11, 7, 9, 4.5, color);
+      for (const x of [5, 10, 15]) rect(g, x, 4 + (x === 10 ? -1 : 0), 2, x === 10 ? 8 : 6, "#fff6e3");
     })),
 };
 
-const TREE_LIGHTS = [
-  [32, 43], [46, 44], [28, 62], [40, 65], [52, 62], [22, 81], [34, 85], [48, 85], [59, 81],
-  [15, 97], [28, 101], [42, 102], [56, 100], [66, 96],
-];
-const LIGHT_COLORS = ["#ff5a4f", "#6fd3ff", "#ffe46b", "#ff9ad1"];
-
 export function drawObstacle(g, o, time) {
-  const img = o.type === "gift" ? art.gifts[o.v] : art[o.type];
-  const x = Math.round(o.x - img.width / 2), hop = o.type === "bird" && time % 5 < 0.6 && Math.floor(time * 6) % 2 ? 1 : 0;
-  const y = o.y - img.height + 3 - hop; // a calopsita dá uns pulinhos
+  const img = o.type === "seat" ? art.seats[o.v] : art[o.type];
+  const x = Math.round(o.x - img.width / 2), floats = o.type === "flamingo";
+  // a calopsita dá uns pulinhos, e a boia sobe e desce com o mar
+  const hop = floats ? Math.round(Math.sin(time * 1.8 + o.x) * 1.4) : o.type === "bird" && time % 5 < 0.6 && Math.floor(time * 6) % 2 ? 1 : 0;
+  const y = o.y - img.height + 3 - hop;
   g.drawImage(img, x, y);
   if (o.type === "petBed") {
     // rabinho do shih tzu abanando de vez em quando
@@ -786,13 +808,19 @@ export function drawObstacle(g, o, time) {
     return;
   }
   if (o.type === "aquarium") return drawFish(g, x, y, time);
-  if (o.type === "cabin") return drawSmoke(g, x + 75, y, time);
-  if (o.type !== "tree") return;
-  TREE_LIGHTS.forEach(([lx, ly], i) => {
-    const on = (Math.floor(time * 1.6) + i) % 3 !== 0;
-    rect(g, x + lx, y + ly, 3, 3, on ? LIGHT_COLORS[i % 4] : "#174a38");
-    if (on) rect(g, x + lx, y + ly, 1, 1, "#ffffff");
-  });
+  if (o.type === "cabin") {
+    if (Math.floor(time * 10) % 2) { rect(g, x + 64, y + 7, 7, 1, "#c3ccd2"); rect(g, x + 67, y + 4, 1, 7, "#c3ccd2"); }
+    else for (let i = -2; i < 3; i++) { rect(g, x + 67 + i, y + 7 + i, 1, 1, "#c3ccd2"); rect(g, x + 67 + i, y + 7 - i, 1, 1, "#c3ccd2"); }
+    return;
+  }
+  if (o.type !== "torch") return;
+  for (const [color, half, tall] of [["#ff6f3d", 4, 10], ["#ffb03b", 3, 8], ["#fff0a0", 1, 4]]) {
+    for (let i = -half; i <= half; i++) {
+      const flick = Math.floor(time * 8 + i * 1.7 + o.x) % 3;
+      const h = Math.max(1, Math.round(tall * (1 - Math.abs(i) / (half + 1))) + flick - 1);
+      rect(g, x + 8 + i, y + 10 - h, 1, h, color);
+    }
+  }
 }
 
 // Céu da janela ao longo do dia: [hora, cor de cima, cor de baixo, quanto é noite].
@@ -900,16 +928,6 @@ function drawFish(g, x, y, time) {
   rect(g, x + 13, y + 16 - Math.round(((time * 0.4) % 1) * 9), 1, 1, "#e6f8fd");
 }
 
-/** Fumaça da chaminé: três bolinhas que sobem, crescem e somem. */
-function drawSmoke(g, cx, base, time) {
-  for (let i = 0; i < 3; i++) {
-    const t = (time * 0.3 + i / 3) % 1;
-    g.globalAlpha = 0.7 * (1 - t);
-    oval(g, cx + Math.round(Math.sin(t * 5 + i) * 3), base - Math.round(t * 24), 2 + t * 4, 2 + t * 3, "#ffffff");
-  }
-  g.globalAlpha = 1;
-}
-
 /** Quarto da casinha: papel de parede, piso, janela e tapetes, desenhados uma vez só. */
 export function makeHouse() {
   const c = canvas(WORLD.w, WORLD.h);
@@ -938,7 +956,7 @@ export function makeHouse() {
   for (let x = x0; x < x1; x += 10) { rect(g, x, 98, 1, 16, "#94592f"); rect(g, x + 1, 98, 1, 16, "#cb8f5a"); }
   rect(g, x0, floor - 4, w, 4, "#8a5230");
 
-  // piso de tábuas azul-acinzentadas: o panetone, laranja, precisa se destacar
+  // piso de tábuas azul-acinzentadas: os itens precisam se destacar
   const rnd = seeded(77), planks = ["#a9b9c9", "#a1b2c3", "#b2c1cf"];
   for (let y = floor, i = 0; y < y1; y += 12, i++) {
     for (let x = x0 - Math.floor(rnd() * 40); x < x1;) {
@@ -987,7 +1005,7 @@ export function makeHouse() {
   }
 
   // saída: vão claro e capacho com setinha
-  rect(g, 302, y1, 36, 10, "#cfe0f0");
+  rect(g, 302, y1, 36, 10, "#f2d9a2");
   rect(g, 299, y1, 3, 10, "#d99c62");
   rect(g, 338, y1, 3, 10, "#d99c62");
   block(g, 302, 297, 36, 14, "#5f9e87", 2);
@@ -1002,58 +1020,58 @@ export function makeHouse() {
   return c;
 }
 
-/** Chão de neve: desenhado uma vez só. */
+/** Chão de areia, com trilhas, mar e conchas: desenhado uma vez só. */
 export function makeGround() {
   const c = canvas(WORLD.w, WORLD.h);
   const g = c.getContext("2d");
   const rnd = seeded(2512);
-  rect(g, 0, 0, WORLD.w, WORLD.h, "#c3d7ea");
+  rect(g, 0, 0, WORLD.w, WORLD.h, "#f2d9a2");
   for (let i = 0; i < 70; i++) {
     const x = rnd() * WORLD.w, y = rnd() * WORLD.h, r = 14 + rnd() * 30;
-    oval(g, x, y, r, r * 0.45, rnd() < 0.5 ? "#cbddee" : "#bbd1e6");
+    oval(g, x, y, r, r * 0.45, rnd() < 0.5 ? "#f7e2b2" : "#edd096");
   }
 
-  // trilhas de neve pisada até a árvore
+  // trilhas de areia pisada até o guarda-sol
   const trail = (x0, y0, x1, y1) => {
     const n = Math.hypot(x1 - x0, y1 - y0) / 5;
     for (let i = 0; i <= n; i++) {
       const t = i / n, wob = Math.sin(t * 9) * 4;
-      oval(g, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + wob, 15 + rnd() * 3, 9 + rnd() * 2, "#a9c2dc");
+      oval(g, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + wob, 15 + rnd() * 3, 9 + rnd() * 2, "#e4c384");
+    }
+    for (let i = 2; i < n; i += 3) { // pegadas
+      const t = i / n, side = i % 2 ? 3 : -3;
+      rect(g, Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t + Math.sin(t * 9) * 4) + side, 3, 2, "#d1ac68");
     }
   };
   trail(118, 126, 320, 212);
   trail(-10, 262, 320, 214);
-  trail(320, 212, 650, 176);
+  trail(320, 212, 650, 150);
   trail(320, 212, 330, 370);
-  oval(g, 320, 212, 88, 44, "#a9c2dc");
-  oval(g, 320, 212, 80, 38, "#b1c9e1");
+  oval(g, 320, 212, 88, 44, "#e4c384");
+  oval(g, 320, 212, 80, 38, "#ebcd92");
+
+  // mar: areia molhada, raso, meio e fundo
+  for (const [grow, color] of [[16, "#dcb87a"], [8, "#c9a267"], [0, "#a8ece0"], [-14, "#6fd8d8"], [-38, "#43c0d1"], [-74, "#2ba7c4"]]) {
+    for (let y = 220; y < WORLD.h; y++) {
+      const s = shore(y, grow);
+      if (s) rect(g, s[0], y, s[1] - s[0], 1, color);
+    }
+  }
+
+  // conchas, estrelas-do-mar, capim de praia e grãos na areia
   for (let i = 0; i < 90; i++) {
-    const a = rnd() * 7, d = Math.sqrt(rnd());
-    rect(g, Math.round(320 + Math.cos(a) * 78 * d), Math.round(212 + Math.sin(a) * 36 * d), 3, 1, "#9db8d5");
-  }
-
-  // laguinho congelado
-  oval(g, 498, 270, 64, 36, "#e4eff8");
-  oval(g, 498, 270, 59, 32, "#5f9fc8");
-  oval(g, 498, 272, 57, 29, "#86c1e0");
-  oval(g, 490, 266, 42, 18, "#9bd0ea");
-  g.fillStyle = "#d9f1fb";
-  for (const [x, y, n] of [[462, 262, 12], [506, 280, 16], [520, 258, 9], [478, 284, 8]]) {
-    for (let i = 0; i < n; i++) g.fillRect(x + i, y - Math.floor(i / 2), 2, 1);
-  }
-
-  // tufos de capim e brilhos na neve
-  for (let i = 0; i < 80; i++) {
-    const x = Math.round(rnd() * WORLD.w), y = Math.round(rnd() * WORLD.h);
-    if (Math.hypot((x - 498) / 70, (y - 270) / 42) < 1 || Math.hypot((x - 320) / 95, (y - 212) / 50) < 1) continue;
-    if (i % 4 === 0) {
-      rect(g, x, y, 1, 3, "#6d9a8c"); rect(g, x + 2, y - 1, 1, 4, "#5a877c"); rect(g, x + 4, y + 1, 1, 2, "#6d9a8c");
-    } else rect(g, x, y, i % 3 ? 1 : 2, 1, "#ffffff");
+    const x = Math.round(rnd() * WORLD.w), y = Math.round(24 + rnd() * (WORLD.h - 28)), s = shore(y, 18);
+    if ((s && x > s[0]) || Math.hypot((x - 320) / 95, (y - 212) / 50) < 1) continue;
+    if (i % 9 === 0) { rect(g, x + 2, y, 1, 5, "#ff8f6b"); rect(g, x, y + 2, 5, 1, "#ff8f6b"); rect(g, x + 1, y + 1, 3, 3, "#ff8f6b"); rect(g, x + 2, y + 2, 1, 1, "#ffc2a6"); }
+    else if (i % 9 === 4) { rect(g, x, y + 1, 4, 2, "#fff6e3"); rect(g, x + 1, y, 2, 1, "#fff6e3"); rect(g, x + 1, y + 1, 1, 2, "#f1b3a6"); }
+    else if (i % 5 === 0) { rect(g, x, y, 1, 3, "#8fae4e"); rect(g, x + 2, y - 2, 1, 5, "#7a9a3f"); rect(g, x + 4, y, 1, 3, "#8fae4e"); }
+    else rect(g, x, y, i % 3 ? 1 : 2, 1, i % 2 ? "#fff3cf" : "#d1ac68");
   }
 
   for (const o of OBSTACLES) {
-    const w = o.rw ? o.rw / 2 + 8 : o.type === "tree" ? 38 : o.w / 2 + 1;
-    oval(g, o.x + 2, o.y, w, Math.max(4, w * 0.26), "#8eabcb");
+    if (inSea(o.x, o.y)) { oval(g, o.x, o.y, o.w / 2 + 2, 5, "#2b9fbb"); continue; }
+    const w = o.rw ? o.rw / 2 + 8 : o.type === "parasol" ? 42 : o.w / 2 + 1;
+    oval(g, o.x + 2, o.y, w, Math.max(4, w * 0.26), "#d3ae6a");
   }
 
   // cerca nas bordas de cima e de baixo
@@ -1061,13 +1079,28 @@ export function makeGround() {
     rect(g, x + 4, 13, 16, 3, "#7a4e33");
     rect(g, x, 6, 5, 16, "#8f5f3e");
     rect(g, x + 4, 7, 1, 15, "#5f3b27");
-    rect(g, x - 1, 4, 7, 3, "#f4f8fc");
-    rect(g, x + 5, 11, 15, 2, "#f4f8fc");
+    rect(g, x, 5, 5, 1, "#b07c55");
   }
   return c;
 }
 
-/** Luz quente suave usada na árvore, nos postes, nas janelas e no ouro. */
+/** Espuma que vai e volta na margem e brilhos na água. */
+export function drawSea(g, time) {
+  for (let y = 232; y < WORLD.h; y++) {
+    const s = shore(y, Math.sin(time * 1.1) * 3 - 1);
+    if (!s) continue;
+    rect(g, s[0] - 1, y, 3, 1, "#ffffff");
+    if (s[1] < WORLD.w) rect(g, s[1] - 2, y, 3, 1, "#ffffff");
+    const t = shore(y, -18 + Math.sin(time * 0.9 + 1) * 4);
+    if (t && Math.sin(y / 5 + time) > 0) rect(g, t[0], y, 2, 1, "#c9f5ee");
+  }
+  for (let i = 0; i < 16; i++) {
+    const x = 470 + ((i * 47) % 165), y = 262 + ((i * 29) % 92);
+    if (inSea(x, y) && Math.sin(time * 2 + i * 1.7) > 0.2) rect(g, Math.round(x + Math.sin(time + i) * 2), y, i % 3 ? 4 : 6, 1, "#b9f0f2");
+  }
+}
+
+/** Luz quente suave usada nas tochas, nas janelas e no ouro. */
 export const GLOW = (() => {
   const c = canvas(128, 128);
   const g = c.getContext("2d");
@@ -1082,8 +1115,7 @@ export const GLOW = (() => {
 
 /** Pontos de luz fixos de uma sala: [x, y, raio]. */
 const lightsOf = (obstacles) => obstacles.flatMap((o) => {
-  if (o.type === "tree") return [[o.x, o.y - 45, 95]];
-  if (o.type === "lamp") return [[o.x, o.y - 32, 46]];
+  if (o.type === "torch") return [[o.x, o.y - 36, 40]];
   if (o.type === "cabin") return [[o.x - 24, o.y - 20, 34], [o.x + 24, o.y - 20, 34]];
   if (o.type === "desk") return [[o.x + 8, o.y - 32, 30]];
   if (o.type === "nightstand") return [[o.x, o.y - 28, 60]];

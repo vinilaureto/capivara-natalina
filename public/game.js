@@ -1,8 +1,8 @@
 import {
-  WORLD, TICK, OBSTACLES, HOUSE_OBSTACLES, OUTSIDE, HOUSE, FRAMES, FRAME_EDGE, CABIN, CHAIR, step, cleanName, cleanChat, NAME_MAX, CHAT_MAX,
+  WORLD, TICK, OBSTACLES, HOUSE_OBSTACLES, OUTSIDE, HOUSE, FRAMES, FRAME_EDGE, CABIN, CHAIR, inSea, step, cleanName, cleanChat, NAME_MAX, CHAT_MAX,
 } from "./shared.js";
 import {
-  CAPY, capyFor, PANETONE, PANETONE_GOLD, GODVARA, drawObstacle, drawFrame, drawWindow, drawAircon, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
+  CAPY, capyFor, COLA, drinkFor, CRAB, CRAB_LEFT, GODVARA, drawObstacle, drawFrame, drawWindow, drawAircon, drawSea, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
 } from "./art.js";
 
 const $ = (id) => document.getElementById(id);
@@ -109,8 +109,21 @@ function receive(m) {
       if (it) popups.push({ room: it.room ?? OUTSIDE, x: it.x, y: it.y - 18, text: `+${m.pts}`, gold: m.gold, mine: m.by === myId, born: performance.now() });
       if (m.gold) {
         const who = m.by === myId ? "Você pegou" : `${players.get(m.by)?.name ?? "Alguém"} pegou`;
-        toast(`${who} o panetone de ouro!`, 3500);
+        toast(`${who} o drink de ouro!`, 3500);
       }
+      break;
+    }
+    case "bite": {
+      const p = players.get(m.id);
+      if (!p) break;
+      p.stuck = performance.now() + m.ms;
+      if (m.lost) popups.push({ room: OUTSIDE, x: p.x, y: p.y - 30, text: `-${m.lost}`, color: "#ff8a7a", born: performance.now() });
+      if (m.id === myId) toast(`O caranguejo te beliscou! ${m.lost ? "Você perdeu 1 ponto e fica" : "Você fica"} ${Math.round(m.ms / 1000)} segundos sem andar.`, 5000);
+      break;
+    }
+    case "free": {
+      const p = players.get(m.id);
+      if (p) p.stuck = 0;
       break;
     }
     case "say": {
@@ -149,7 +162,7 @@ function setPlayers(list) {
   const ids = new Set(list.map((p) => p.id));
   for (const id of players.keys()) if (!ids.has(id)) players.delete(id);
   for (const p of list) {
-    if (!players.has(p.id)) players.set(p.id, { ...p, art: capyFor(p.name), moving: false, snaps: [], phase: 0 });
+    if (!players.has(p.id)) players.set(p.id, { ...p, art: capyFor(p.name), moving: false, snaps: [], phase: 0, stuck: p.stuck ? performance.now() + p.stuck : 0 });
   }
 }
 
@@ -288,7 +301,11 @@ const pets = [
 ];
 const petAt = (e) => { const p = pointInHouse(e); return pets.find((b) => over(p, b)); };
 
+/** Presa na garra do caranguejo: só o servidor solta. */
+const stuck = (p) => !!p?.stuck;
+
 function direction() {
+  if (stuck(players.get(myId))) return [0, 0];
   if (drag) return [drag.dx, drag.dy];
   let dx = 0, dy = 0;
   for (const code of held) { dx += KEYS[code][0]; dy += KEYS[code][1]; }
@@ -336,11 +353,6 @@ new ResizeObserver(() => {
   view.height = WORLD.h * scale;
 }).observe(view);
 
-const flakes = Array.from({ length: 90 }, () => ({
-  x: Math.random() * WORLD.w, y: Math.random() * WORLD.h,
-  v: 14 + Math.random() * 22, s: Math.random() < 0.25 ? 2 : 1, p: Math.random() * 7,
-}));
-
 /** Posição dos outros jogadores entre os dois pacotes mais próximos. */
 function interpolate(p, now) {
   const s = p.snaps;
@@ -361,7 +373,7 @@ function interpolate(p, now) {
 }
 
 function shadow(x, y, rx, ry) {
-  lg.fillStyle = "rgba(60,90,130,.35)";
+  lg.fillStyle = me.room === HOUSE ? "rgba(60,90,130,.35)" : "rgba(120,80,40,.3)";
   for (let i = -ry; i < ry; i++) {
     const half = Math.round(rx * Math.sqrt(1 - ((i + 0.5) / ry) ** 2));
     lg.fillRect(Math.round(x) - half, Math.round(y) + i, half * 2, 1);
@@ -380,6 +392,21 @@ function drawPlayer(p, time) {
     return;
   }
   const frame = p.moving ? [1, 0, 2, 0][Math.floor((time + p.id * 0.37) * 9) % 4] : 0;
+  if (p.room !== HOUSE && inSea(p.x, p.y)) {
+    // nadando: o corpo afunda um pouco e a água cobre as patas
+    const x = Math.round(p.x) - CAPY.footX, sink = 8, h = CAPY.footY - sink;
+    lg.drawImage(p.art[p.dir][frame], 0, 0, CAPY.w, h, x, Math.round(p.y) - h + 2, CAPY.w, h);
+    const w = 13 + (calm.matches ? 0 : Math.round(Math.sin(time * 3 + p.id) * 1.5));
+    lg.fillStyle = "#e6fbfb";
+    lg.fillRect(Math.round(p.x) - w, Math.round(p.y) + 1, w * 2, 1);
+    lg.fillRect(Math.round(p.x) - w + 4, Math.round(p.y) + 3, w * 2 - 8, 1);
+    if (stuck(p)) {
+      const shake = calm.matches ? 0 : Math.round(Math.sin(time * 9));
+      const edge = p.x > WORLD.w - CRAB.width; // à direita não caberia na tela
+      lg.drawImage(edge ? CRAB_LEFT : CRAB, Math.round(p.x) + shake + (edge ? -6 - CRAB.width : 6), Math.round(p.y) - 17);
+    }
+    return;
+  }
   shadow(p.x, p.y, 12, 4);
   lg.drawImage(p.art[p.dir][frame], Math.round(p.x) - CAPY.footX, Math.round(p.y) - CAPY.footY + 2);
 }
@@ -390,7 +417,7 @@ function drawItem(it, now) {
   let up = age < 0.4 ? 130 * (1 - (age / 0.4) ** 2) : age < 0.65 ? 40 * (age - 0.4) * (0.65 - age) * 16 : 0;
   if (it.gold && age >= 0.65) up = 1.5 + Math.sin(now / 220) * 1.5;
   shadow(it.x, it.y, 9, 3);
-  lg.drawImage(it.gold ? PANETONE_GOLD : PANETONE, it.x - 11, Math.round(it.y - 19 - up));
+  lg.drawImage(it.gold ? drinkFor(it.id) : COLA, it.x - 11, Math.round(it.y - 19 - up));
   if (!it.gold) return;
   for (let i = 0; i < 4; i++) {
     const t = now / 500 + i * 1.57, k = Math.floor(now / 140 + i) % 3;
@@ -544,33 +571,26 @@ function frame(now) {
     const d = new Date(); // hora do computador de quem joga
     drawWindow(lg, d.getHours() + d.getMinutes() / 60, calmTime);
     drawAircon(lg, calmTime);
+  } else {
+    drawSea(lg, calmTime);
   }
   // Quem está mais embaixo no mapa aparece na frente.
   const scene = [
-    ...(inside ? HOUSE_OBSTACLES : OBSTACLES).map((o) => ({ y: o.z ?? o.y, draw: () => drawObstacle(lg, o, o.type === "tree" ? time : calmTime) })),
+    ...(inside ? HOUSE_OBSTACLES : OBSTACLES).map((o) => ({ y: o.z ?? o.y, draw: () => drawObstacle(lg, o, calmTime) })),
     ...(inside ? FRAMES.map((f, i) => ({ y: 0, draw: () => drawFrame(lg, f, i, photos.has(i)) })) : []),
     ...visible.map((it) => ({ y: it.y, draw: () => drawItem(it, now) })),
     ...here.map((p) => ({ y: working(p) ? CHAIR.y : p.y, draw: () => drawPlayer(p, time) })),
   ].sort((a, b) => a.y - b.y);
   for (const s of scene) s.draw();
 
-  lg.globalCompositeOperation = "multiply"; // fim de tarde; dentro, luz de abajur
-  lg.fillStyle = inside ? "#f6e4d6" : "#ccd0ec";
+  lg.globalCompositeOperation = "multiply"; // fim de tarde na praia; dentro, luz de abajur
+  lg.fillStyle = inside ? "#f6e4d6" : "#ecd9dc";
   lg.fillRect(0, 0, WORLD.w, WORLD.h);
   lg.globalCompositeOperation = "overlay";
   const glow = (x, y, r) => lg.drawImage(GLOW, x - r, y - r, r * 2, r * 2);
   (inside ? HOUSE_LIGHTS : LIGHTS).forEach(([x, y, r], i) => glow(x, y, r + (calm.matches ? 0 : Math.sin(time * 3 + i * 2) * 1.5)));
   for (const it of visible) if (it.gold) glow(it.x, it.y - 9, 34);
   lg.globalCompositeOperation = "source-over";
-
-  if (!calm.matches && !inside) {
-    lg.fillStyle = "#ffffff";
-    for (const f of flakes) {
-      f.y += (f.v * dt) / 1000;
-      if (f.y > WORLD.h) { f.y = -2; f.x = Math.random() * WORLD.w; }
-      lg.fillRect(Math.round(f.x + Math.sin(time + f.p) * 6), Math.round(f.y), f.s, f.s);
-    }
-  }
 
   vg.imageSmoothingEnabled = false;
   vg.drawImage(low, 0, 0, view.width, view.height);
@@ -579,6 +599,9 @@ function frame(now) {
 
   const size = Math.max(11, Math.min(17, 11 * cssScale));
   for (const p of here) if (p.id !== myId) label(p.name, p.x, nameY(p), "#ffffff", size);
+  for (const p of here) {
+    if (stuck(p)) label(`${Math.max(1, Math.ceil((p.stuck - now) / 1000))}s`, p.x, p.y + 17, "#ff8a7a", size * 1.2);
+  }
   if (!inside) insideNames([...players.values()].filter((p) => p.room === HOUSE), size);
   const mine = players.get(myId);
   if (mine) label(mine.name, mine.x, nameY(mine), "#ffd84d", size);
@@ -601,7 +624,7 @@ function frame(now) {
     if (p.room !== room) continue;
     const t = (now - p.born) / 1000;
     vg.globalAlpha = Math.min(1, 2.5 * (1 - t));
-    label(p.text, p.x, p.y - t * 22, p.gold || p.mine ? "#ffd84d" : "#ffffff", size * (p.gold ? 2 : 1.4));
+    label(p.text, p.x, p.y - t * 22, p.color ?? (p.gold || p.mine ? "#ffd84d" : "#ffffff"), size * (p.gold ? 2 : 1.4));
     vg.globalAlpha = 1;
   }
   requestAnimationFrame(frame);
@@ -764,8 +787,8 @@ joinForm.addEventListener("submit", (e) => {
 nameInput.maxLength = NAME_MAX;
 sayInput.maxLength = CHAT_MAX;
 nameInput.value = store.get("capivara:nome") ?? "";
-$("prize").getContext("2d").drawImage(PANETONE, 0, 0);
-$("prizeGold").getContext("2d").drawImage(PANETONE_GOLD, 0, 0);
+$("prize").getContext("2d").drawImage(COLA, 0, 0);
+$("prizeGold").getContext("2d").drawImage(drinkFor(0), 0, 0);
 $("godArt").getContext("2d").drawImage(GODVARA, 0, 0);
 if (matchMedia("(pointer: fine)").matches) nameInput.focus();
 

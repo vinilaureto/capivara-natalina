@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { cleanName, freeSpot, step, OBSTACLES, HOUSE_OBSTACLES, HOUSE, OUTSIDE, HOUSE_SPAWN_MS, PLAYER_R } from "../public/shared.js";
+import { cleanName, freeSpot, step, OBSTACLES, HOUSE_OBSTACLES, HOUSE, OUTSIDE, HOUSE_SPAWN_MS, PLAYER_R, inSea } from "../public/shared.js";
 
 const PORT = 8799;
 const ADMIN = "senha-só-do-teste";
@@ -14,9 +14,10 @@ const state = mkdtempSync(join(tmpdir(), "capivara-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let server;
 
-async function boot(gold) {
+// Nas partidas comuns o caranguejo fica fora: as capivaras de mentira param no mar sem querer.
+async function boot(gold, crab = 3_600_000, stuck = 20_000) {
   server = spawn("node_modules/.bin/wrangler",
-    ["dev", "--port", PORT, "--persist-to", state, "--var", `GOLD_CHANCE:${gold}`, "--var", `ADMIN_SENHA:${ADMIN}`, "--show-interactive-dev-session=false", "--inspector-port", "0"],
+    ["dev", "--port", PORT, "--persist-to", state, "--var", `GOLD_CHANCE:${gold}`, "--var", `ADMIN_SENHA:${ADMIN}`, "--var", `CRAB_MS:${crab}`, "--var", `STUCK_MS:${stuck}`, "--show-interactive-dev-session=false", "--inspector-port", "0"],
     { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
   let output = "";
   server.stdout.on("data", (d) => { output += d; });
@@ -86,7 +87,7 @@ class Bot {
   async walkTo(it, arrived = () => !this.items.has(it.id)) {
     const end = Date.now() + 25000;
     while (!arrived()) {
-      assert(Date.now() < end, "não alcançou o panetone");
+      assert(Date.now() < end, "não alcançou o item");
       const { x, y } = this;
       // Entrou na casinha sem querer: sai pelo capacho antes de continuar.
       if (this.room === HOUSE && it.room !== HOUSE) this.go(Math.abs(320 - x) > 10 ? 320 - x : 0, 304 - y + 1);
@@ -168,12 +169,12 @@ try {
     assert(route(door, spot, 14), `quem sai da casinha não chega a ${spot.x},${spot.y}`);
   }
 
-  // Todo panetone do quarto precisa ser alcançável e não cair em cima dos móveis.
+  // Todo item do quarto precisa ser alcançável e não cair em cima dos móveis.
   const inside = { x: 320, y: 290, room: HOUSE };
   for (let i = 0; i < 60; i++) {
     const spot = freeSpot(Math.random, HOUSE);
-    assert(route(inside, spot, 14), `panetone preso no quarto em ${spot.x},${spot.y}`);
-    for (const o of HOUSE_OBSTACLES) if (o.rw) assert(Math.abs(spot.x - o.x) > o.rw / 2 || spot.y > o.y || spot.y < o.y - o.rh, "panetone em cima de " + o.type);
+    assert(route(inside, spot, 14), `item preso no quarto em ${spot.x},${spot.y}`);
+    for (const o of HOUSE_OBSTACLES) if (o.rw) assert(Math.abs(spot.x - o.x) > o.rw / 2 || spot.y > o.y || spot.y < o.y - o.rh, "item em cima de " + o.type);
   }
   const bed = HOUSE_OBSTACLES.find((o) => o.type === "bedFront");
   assert(route(inside, { x: bed.x, y: bed.y - 22 }), "não dá para se esconder na cama");
@@ -242,7 +243,7 @@ try {
   const times = ana.log.filter((m) => m.t === "item").map((m) => m.at);
   const gaps = times.slice(1).map((t, i) => t - times[i]);
   assert(times.length >= 3 && gaps.every((g) => Math.abs(g - 5000) < 250), `intervalos: ${gaps}`);
-  ok(`panetone a cada 5s (intervalos: ${gaps.join(", ")} ms)`);
+  ok(`item a cada 5s (intervalos: ${gaps.join(", ")} ms)`);
 
   const target = [...ana.items.values()][0];
   await Promise.all([ana.walkTo(target), bia.walkTo(target)]);
@@ -260,10 +261,10 @@ try {
   assert.equal(ana.room, HOUSE);
   const seen = bia.log.filter((m) => m.t === "s").at(-1).p.find((p) => p[0] === ana.id);
   assert.equal(seen[7], HOUSE);
-  assert(!ana.log.some((m) => m.t === "item" && m.item.room === HOUSE && m.at < ana.log.find((s) => s.t === "s" && s.p.some((p) => p[7] === HOUSE)).at), "caiu panetone no quarto vazio");
+  assert(!ana.log.some((m) => m.t === "item" && m.item.room === HOUSE && m.at < ana.log.find((s) => s.t === "s" && s.p.some((p) => p[7] === HOUSE)).at), "caiu item no quarto vazio");
   for (let i = 0; i < HOUSE_SPAWN_MS / 100 + 20 && ![...ana.items.values()].some((it) => it.room === HOUSE); i++) await sleep(100);
   const treat = [...ana.items.values()].find((it) => it.room === HOUSE);
-  assert(treat, "não caiu panetone no quarto");
+  assert(treat, "não caiu item no quarto");
   const kind = (it) => Object.keys(it).sort().join();
   assert.equal(kind(treat), kind([...ana.items.values()].find((it) => it.room === OUTSIDE)), "o item do quarto é diferente do de fora");
   await ana.follow(treat, () => !ana.items.has(treat.id));
@@ -310,7 +311,7 @@ try {
   assert.equal((await photo("PUT", 2, "Ana", jpeg)).status, 204);
   ok("fotos: quem está no quarto troca ou tira qualquer uma, e o /admin também tira");
 
-  // Espera o segundo panetone do quarto para medir o intervalo.
+  // Espera o segundo item do quarto para medir o intervalo.
   const drops = () => ana.log.filter((m) => m.t === "item" && m.item.room === HOUSE).map((m) => m.at);
   for (let i = 0; i < HOUSE_SPAWN_MS / 100 + 20 && drops().length < 2; i++) await sleep(100);
   const [first, second] = drops();
@@ -324,7 +325,7 @@ try {
   }
   ana.go(0, 0);
   assert.equal(ana.room, OUTSIDE);
-  ok("casinha: entrar e sair funciona pela rede, e com alguém dentro cai panetone a cada 10s");
+  ok("casinha: entrar e sair funciona pela rede, e com alguém dentro cai item a cada 10s");
 
   if (!ana.row("Ana").score) await ana.walkTo([...ana.items.values()].find((it) => it.room === OUTSIDE));
   await sleep(200);
@@ -355,6 +356,7 @@ try {
   // Volta o banco ao formato de antes do D1, com um jogador antigo que nunca mais entrou.
   room((db) => db.exec(`
     DROP TRIGGER placar_novo; DROP TRIGGER placar_mudou; DROP TABLE pendentes;
+    ALTER TABLE placar DROP COLUMN mordidas;
     INSERT INTO placar VALUES ('vó zilá', 'Vó Zilá', 321, 7, 1000);
   `));
   wrangler("d1", "migrations", "apply", "DB");
@@ -363,7 +365,7 @@ try {
   await sleep(4000);
   const oldRows = d1();
   assert.equal(oldRows.get("ana").pontos, saved);
-  assert.deepEqual({ ...oldRows.get("vó zilá") }, { chave: "vó zilá", nome: "Vó Zilá", pontos: 321, dourados: 7, visto_em: 1000 });
+  assert.deepEqual({ ...oldRows.get("vó zilá") }, { chave: "vó zilá", nome: "Vó Zilá", pontos: 321, dourados: 7, visto_em: 1000, mordidas: 0 });
   assert.equal((await (await admin(ADMIN)).json()).pending, 0);
   ok("placar antigo vai inteiro para o D1");
 
@@ -394,7 +396,7 @@ try {
   const g = back.log.find((m) => m.t === "got" && m.id === gold.id);
   assert.equal(g.pts, 10);
   assert(back.row("ana").score >= saved + 10 && back.row("ana").gold >= 1);
-  ok("panetone de ouro vale 10, mesmo com o placar oculto");
+  ok("item de ouro vale 10, mesmo com o placar oculto");
 
   back.ws.send("{lixo"); back.ws.send("null"); back.go("x", 1e999);
   await sleep(300);
@@ -416,6 +418,32 @@ try {
   for (const r of official) assert.deepEqual({ ...copy.get(r.chave) }, { ...r });
   assert(copy.get("ana").pontos >= saved + 10);
   ok("pontos feitos durante o jogo chegam ao D1, iguais aos da sala");
+
+  await boot(0, 1500, 4000);
+  const swimmer = new Bot("ana", "celular");
+  await swimmer.wait("board");
+  const before = swimmer.row("ana").score;
+  await swimmer.walkTo({ x: 500, y: 335 }, () => swimmer.log.some((m) => m.t === "bite") || inSea(swimmer.x, swimmer.y));
+  const bite = await swimmer.wait("bite");
+  assert.deepEqual([bite.id, bite.ms, bite.lost], [swimmer.id, 4000, 1]);
+  await sleep(200);
+  assert.equal(swimmer.row("ana").score, before - 1);
+  const { x: sx, y: sy } = swimmer;
+  swimmer.go(-1, 0);
+  await sleep(500);
+  assert.deepEqual([swimmer.x, swimmer.y], [sx, sy], "andou presa no caranguejo");
+  // Recarregar a página não solta: volta no mesmo lugar, ainda presa.
+  const escaped = new Bot("ana", "celular");
+  const mine = (await escaped.wait("welcome")).players.find((p) => p.name === "ana");
+  assert(mine.stuck > 0 && Math.hypot(mine.x - sx, mine.y - sy) < 1, "escapou do caranguejo recarregando a página");
+  escaped.go(-1, 0);
+  await escaped.wait("free");
+  await sleep(500);
+  assert(escaped.x < mine.x - 10, "continuou presa depois do tempo");
+  escaped.ws.close();
+  await sleep(4000);
+  assert.equal(d1().get("ana").pontos, before - 1, "o D1 não aceitou o ponto perdido");
+  ok("caranguejo belisca quem demora no mar: tira 1 ponto, prende e não solta quem recarrega");
   console.log("\nTudo certo.");
 } catch (e) {
   console.error("\nFALHOU:", e);

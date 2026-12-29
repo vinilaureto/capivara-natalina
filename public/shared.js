@@ -14,6 +14,12 @@ export const GOLD_CHANCE = 0.05;
 export const POINTS = 1;
 export const GOLD_POINTS = 10;
 
+// Quem fica CRAB_MS seguidos no mar leva um beliscão do caranguejo: perde pontos e fica preso.
+// É surpresa: o jogo não avisa antes.
+export const CRAB_MS = 10_000;
+export const STUCK_MS = 20_000;
+export const BITE_POINTS = 1;
+
 export const NAME_MAX = 14;
 export const CHAT_MAX = 80;
 export const GOD_MAX = 200;
@@ -24,9 +30,9 @@ const BOUNDS = { x0: 16, x1: WORLD.w - 16, y0: 40, y1: WORLD.h - 6 };
 // x,y é o ponto onde o objeto toca o chão. `r` (círculo) ou `rw`/`rh`
 // (retângulo) é a área sólida; `w`/`h` é o tamanho do desenho, que pode
 // esconder o que está atrás.
-const pine = (x, y) => ({ type: "pine", x, y, r: 7, w: 34, h: 48 });
-const lamp = (x, y) => ({ type: "lamp", x, y, r: 3, w: 12, h: 42 });
-const gift = (x, y, v) => ({ type: "gift", v, x, y, r: 7, w: 18, h: 18 });
+const palm = (x, y) => ({ type: "palm", x, y, r: 6, w: 38, h: 54 });
+const torch = (x, y) => ({ type: "torch", x, y, r: 3, w: 12, h: 42 });
+const seat = (x, y, v) => ({ type: "seat", v, x, y, r: 6, w: 18, h: 18 });
 
 // A casinha fica em todos os temas (Natal, verão...): é por ela que se entra no
 // quarto. Pode mudar o desenho e o canto do mapa, mas não a remova: a porta e os
@@ -34,18 +40,20 @@ const gift = (x, y, v) => ({ type: "gift", v, x, y, r: 7, w: 18, h: 18 });
 export const CABIN = { type: "cabin", x: 118, y: 112, rw: 78, rh: 26, w: 92, h: 78 };
 
 export const OBSTACLES = [
-  { type: "tree", x: 320, y: 206, r: 15, w: 76, h: 108 },
+  { type: "parasol", x: 320, y: 206, r: 15, w: 84, h: 104 },
   CABIN,
-  { type: "snowman", x: 214, y: 292, r: 8, w: 24, h: 34 },
-  pine(34, 74), pine(212, 66), pine(420, 62), pine(600, 78), pine(560, 58),
-  pine(36, 214), pine(66, 318), pine(34, 336), pine(396, 330),
-  pine(604, 226), pine(570, 337), pine(606, 328),
-  lamp(238, 158), lamp(404, 158), lamp(238, 250), lamp(404, 250),
-  gift(288, 214, 0), gift(352, 216, 1), gift(338, 226, 2),
+  { type: "castle", x: 214, y: 292, r: 11, w: 36, h: 36 },
+  palm(34, 74), palm(212, 66), palm(420, 62), palm(600, 78), palm(556, 62),
+  palm(36, 214), palm(66, 318), palm(34, 336), palm(376, 330), palm(608, 212),
+  // boia no mar
+  { type: "flamingo", x: 540, y: 322, r: 11, w: 34, h: 36 },
+  torch(238, 158), torch(404, 158), torch(238, 250), torch(404, 250),
+  // banquinhos em volta da mesa do guarda-sol
+  seat(284, 208, 0), seat(356, 208, 1), seat(301, 229, 2), seat(339, 229, 3),
 ];
 
 // Quarto dentro da casinha. É o mesmo em todos os temas: nada de enfeite de época.
-// Apertado de propósito, para ser mais difícil pegar os panetones. Usa as mesmas
+// Apertado de propósito, para ser mais difícil pegar os itens. Usa as mesmas
 // coordenadas da tela, em outra sala. `soft` marca o que não é sólido: a capivara
 // passa por trás e se esconde. `z` muda só a ordem do desenho (a cabeceira fica
 // sempre atrás dela, e o lençol na frente).
@@ -113,6 +121,23 @@ const DOORS = [
   { room: OUTSIDE, x: CABIN.x, y: CABIN.y + PLAYER_R, half: 9, dy: -1, to: { room: HOUSE, x: 320, y: 290 } },
   { room: HOUSE, x: 320, y: HOUSE_BOUNDS.y1, half: 15, dy: 1, to: { room: OUTSIDE, x: CABIN.x, y: CABIN.y + 16 } },
 ];
+
+// Mar no canto de baixo, à direita: um pedaço de elipse com a margem ondulada.
+const SEA = { x: 612, y: 358, rx: 204, ry: 120 };
+
+/** Onde o mar começa e termina na linha `y`; `grow` alarga a margem. */
+export function shore(y, grow = 0) {
+  const k = 1 - ((y - SEA.y) / (SEA.ry + grow * 0.6)) ** 2;
+  if (k <= 0) return null;
+  const half = (SEA.rx + grow) * Math.sqrt(k);
+  return [Math.round(SEA.x - half + Math.sin(y / 9) * 4 + Math.sin(y / 23) * 3), Math.min(WORLD.w, Math.round(SEA.x + half))];
+}
+
+/** Este ponto do chão fica dentro do mar? */
+export function inSea(x, y) {
+  const s = shore(y, -8);
+  return !!s && x > s[0] && x < s[1];
+}
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 

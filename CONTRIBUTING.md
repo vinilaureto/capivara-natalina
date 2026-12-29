@@ -38,7 +38,7 @@ Se o `git push` for recusado por falta de permissão, você ainda não é colabo
 
 | Quero mudar... | Arquivo |
 | --- | --- |
-| Pontos, velocidade, mapa, tempo entre panetones | `public/shared.js` |
+| Pontos, velocidade, mapa, tempo entre itens | `public/shared.js` |
 | Desenhos | `public/art.js` |
 | Controles, animação e mensagens na tela | `public/game.js` e `public/style.css` |
 | Regras do servidor, conexões e placar | `src/index.js` |

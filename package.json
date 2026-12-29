@@ -1,7 +1,7 @@
 {
   "name": "capivara-natalina",
   "version": "1.0.0",
-  "description": "Jogo multiplayer de navegador em que capivaras disputam panetones na neve.",
+  "description": "Jogo multiplayer de navegador em que capivaras disputam itens em um mapa que muda com a época.",
   "license": "MIT",
   "private": true,
   "type": "module",

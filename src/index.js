@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   TICK, PICK_R, SPAWN_MS, HOUSE_SPAWN_MS, GOLD_CHANCE, POINTS, GOLD_POINTS, OUTSIDE, HOUSE,
-  FRAMES, PHOTO_MAX_BYTES,
+  FRAMES, PHOTO_MAX_BYTES, CRAB_MS, STUCK_MS, BITE_POINTS, inSea,
   step, freeSpot, cleanDir, cleanName, cleanChat, cleanGod, cleanNotice, nameKey,
 } from "../public/shared.js";
 import { handleAdmin } from "./admin.js";
@@ -57,6 +57,10 @@ export class Sala extends DurableObject {
       CREATE INDEX IF NOT EXISTS placar_pontos ON placar (pontos DESC);
       CREATE TABLE IF NOT EXISTS ajustes (chave TEXT PRIMARY KEY, valor TEXT NOT NULL);
     `);
+    // Salas criadas antes do caranguejo ainda não têm esta coluna.
+    if (!this.sql.exec("SELECT 1 FROM pragma_table_info('placar') WHERE name = 'mordidas'").toArray().length) {
+      this.sql.exec("ALTER TABLE placar ADD COLUMN mordidas INTEGER NOT NULL DEFAULT 0");
+    }
     // Escolhas do /admin. Ficam salvas para valer também depois que a sala reinicia.
     const saved = Object.fromEntries(this.sql.exec("SELECT chave, valor FROM ajustes").toArray().map((r) => [r.chave, r.valor]));
     this.boardHidden = saved.placar_oculto === "1";
@@ -73,6 +77,9 @@ export class Sala extends DurableObject {
     `);
     this.setupSaving();
     this.goldChance = Number(env.GOLD_CHANCE ?? GOLD_CHANCE);
+    this.crabMs = Number(env.CRAB_MS ?? CRAB_MS);
+    this.stuckMs = Number(env.STUCK_MS ?? STUCK_MS);
+    this.bitten = new Map(); // chave -> { until, x, y }: sair e voltar não solta do caranguejo
 
     this.conns = new Map(); // WebSocket -> { seen, since, origin, player | null }
     this.items = new Map(); // id -> { id, x, y, room, gold }
@@ -120,21 +127,23 @@ export class Sala extends DurableObject {
 
   async alarm() {
     const rows = this.sql.exec(
-      `SELECT p.chave, p.nome, p.pontos, p.dourados, p.visto_em, f.versao
+      `SELECT p.chave, p.nome, p.pontos, p.dourados, p.visto_em, p.mordidas, f.versao
        FROM pendentes f JOIN placar p ON p.chave = f.chave LIMIT ?`, SAVE_BATCH,
     ).toArray();
     let wait = SAVE_MS;
     try {
       if (rows.length) {
         // Grava totais, não somas: repetir o envio não duplica pontos. O MAX
-        // impede que um placar zerado por engano apague os pontos do D1.
+        // impede que um placar zerado por engano apague os pontos do D1; a pontuação
+        // só diminui quando o número de beliscões (`mordidas`) aumentou.
         await this.env.DB.prepare(
-          `INSERT INTO placar (chave, nome, pontos, dourados, visto_em)
-           SELECT value ->> 'chave', value ->> 'nome', value ->> 'pontos', value ->> 'dourados', value ->> 'visto_em'
+          `INSERT INTO placar (chave, nome, pontos, dourados, visto_em, mordidas)
+           SELECT value ->> 'chave', value ->> 'nome', value ->> 'pontos', value ->> 'dourados', value ->> 'visto_em', value ->> 'mordidas'
            FROM json_each(?) WHERE true
            ON CONFLICT (chave) DO UPDATE SET
              nome = excluded.nome,
-             pontos = MAX(pontos, excluded.pontos),
+             pontos = CASE WHEN excluded.mordidas > mordidas THEN excluded.pontos ELSE MAX(pontos, excluded.pontos) END,
+             mordidas = MAX(mordidas, excluded.mordidas),
              dourados = MAX(dourados, excluded.dourados),
              visto_em = MAX(visto_em, excluded.visto_em)`,
         ).bind(JSON.stringify(rows)).run();
@@ -222,10 +231,13 @@ export class Sala extends DurableObject {
       key, name, Date.now(),
     );
     this.queueSave();
-    const { x, y } = freeSpot();
+    const bite = this.bitten.get(key), held = bite?.until > Date.now();
+    if (bite && !held) this.bitten.delete(key);
+    const { x, y } = held ? bite : freeSpot();
     conn.player = {
       id: this.nextId++, key, name, device, x, y, room: OUTSIDE,
       dx: 0, dy: 0, dir: 0, seq: 0, ticks: 0, spoke: 0, hung: 0,
+      wet: 0, stuck: held ? bite.until : 0,
     };
     this.send(ws, {
       t: "welcome",
@@ -419,10 +431,19 @@ export class Sala extends DurableObject {
     const players = this.players();
     for (const p of players) {
       p.ticks++;
+      if (p.stuck) {
+        if (Date.now() < p.stuck) continue;
+        p.stuck = 0;
+        p.rested = true;
+        this.bitten.delete(p.key);
+        this.broadcast({ t: "free", id: p.id });
+      }
       if (p.dx || p.dy) {
         step(p, p.dx, p.dy);
+        p.rested = false;
         this.dirty = true;
       }
+      this.swim(p);
     }
     this.collect(players);
     if (this.dirty && this.tick % 2 === 0) {
@@ -431,7 +452,7 @@ export class Sala extends DurableObject {
         t: "s",
         n: this.tick,
         p: players.map((p) => [
-          p.id, +p.x.toFixed(2), +p.y.toFixed(2), p.dir, p.dx || p.dy ? 1 : 0, p.seq, p.ticks, p.room,
+          p.id, +p.x.toFixed(2), +p.y.toFixed(2), p.dir, !p.stuck && (p.dx || p.dy) ? 1 : 0, p.seq, p.ticks, p.room,
         ]),
       });
     }
@@ -449,6 +470,23 @@ export class Sala extends DurableObject {
     const item = { id: this.nextId++, ...freeSpot(Math.random, room), room, gold: Math.random() < this.goldChance };
     this.items.set(item.id, item);
     this.broadcast({ t: "item", item });
+  }
+
+  /** Conta o tempo no mar; quem demora demais é beliscado. */
+  swim(p) {
+    // Quem acabou de ser solto e nem se mexeu (saiu de perto, por exemplo) não é beliscado de novo.
+    if (p.rested || p.room !== OUTSIDE || !inSea(p.x, p.y)) { p.wet = 0; return; }
+    if (++p.wet * TICK_MS < this.crabMs) return;
+    p.wet = 0;
+    p.stuck = Date.now() + this.stuckMs;
+    this.bitten.set(p.key, { until: p.stuck, x: p.x, y: p.y });
+    const { pontos } = this.sql.exec("SELECT pontos FROM placar WHERE chave = ?", p.key).one();
+    const lost = Math.min(pontos, BITE_POINTS);
+    this.sql.exec("UPDATE placar SET pontos = pontos - ?, mordidas = mordidas + 1 WHERE chave = ?", lost, p.key);
+    this.dirty = true;
+    this.broadcast({ t: "bite", id: p.id, ms: this.stuckMs, lost });
+    this.queueSave();
+    this.broadcastBoard();
   }
 
   collect(players) {
@@ -483,7 +521,8 @@ export class Sala extends DurableObject {
   }
 
   roster() {
-    return this.players().map(({ id, name, x, y, dir, room }) => ({ id, name, x, y, dir, room }));
+    const now = Date.now();
+    return this.players().map(({ id, name, x, y, dir, room, stuck }) => ({ id, name, x, y, dir, room, stuck: Math.max(0, stuck - now) }));
   }
 
   broadcastBoard() {
