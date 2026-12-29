@@ -24,7 +24,7 @@ Na primeira vez, confirme a criação da tabela do banco local. Depois abra <htt
 
 ## Como jogar
 
-Ande com as setas ou WASD; no celular, arraste o dedo. A Coca Zero vale 1 ponto e o drink de ouro, raro, vale 10. O líquido do drink muda de cor. No mar, a capivara nada, mas quem fica 5 segundos seguidos na água leva um beliscão do caranguejo: perde 1 ponto e fica 10 segundos sem andar. Se continuar na água, é beliscado de novo. Quem para na boia de flamingo sobe nela e fica a salvo. A porta da casinha leva a um quarto, onde também cai Coca, com menos frequência, quando há alguém dentro; para sair, desça pelo capacho. Espaço faz a capivara dançar até você andar, no mesmo ritmo de quem estiver dançando. Enter abre o chat: a fala aparece como balão sobre a capivara e não fica salva.
+Ande com as setas ou WASD; no celular, arraste o dedo. A Coca Zero vale 1 ponto e o drink de ouro, raro, vale 10. O líquido do drink muda de cor. No mar, a capivara nada, mas quem fica 5 segundos seguidos na água leva um beliscão do caranguejo: perde 1 ponto e fica 10 segundos sem andar. Se continuar na água, é beliscado de novo. Quem para na boia de flamingo sobe nela e fica a salvo. A porta da casinha leva a um quarto, onde também cai Coca, com menos frequência, quando há alguém dentro; para sair, desça pelo capacho. Enter abre o chat: a fala aparece como balão sobre a capivara e não fica salva.
 
 O nome identifica a pontuação: quem volta com o mesmo nome continua de onde parou. Não há senha, então um nome que não esteja jogando pode ser usado por qualquer pessoa.
 
@@ -45,6 +45,14 @@ O jogo roda em um [Worker](https://developers.cloudflare.com/workers/) da Cloudf
 | `test/multiplayer.mjs` | Teste de ponta a ponta |
 
 O placar oficial fica no SQLite do Durable Object `Sala`, e o D1 guarda uma cópia. Cada mudança entra numa fila salva e chega ao D1 em cerca de 2 segundos; se o D1 falhar, a sala tenta de novo a cada 30 segundos.
+
+## Lojinha
+
+![Barraquinha com a Godvara no caixa, cores de colar e acessórios](docs/lojinha.png)
+
+No fim da trilha da esquerda, um close da barraquinha abre sozinho. A cor do colar é grátis, e os acessórios custam pontos. O que se compra sai direto do placar; a coroa é paga com drinks de ouro. As roupas ficam na tabela `guarda_roupa`, no SQLite da `Sala`.
+
+Para criar um acessório, acrescente em `SHOP_ITEMS` (`public/shared.js`) e desenhe as três vistas em `public/art.js`. Não renomeie os que já existem: o id fica salvo no guarda-roupa de quem comprou.
 
 ## Fotos na parede do quarto
 

@@ -75,7 +75,7 @@ const INK = "#3a2116", RED = "#d6453d", RED_DARK = "#a82f33", WHITE = "#f7f4ea";
 const STRAW = "#f0cf7a", STRAW_DARK = "#c99a45";
 
 /** Cores das flores do colar. */
-const FLOWERS = [
+export const FLOWERS = [
   ["#2f9e63", "#207547"], ["#3b7dd8", "#2a5aa3"], ["#f0b13c", "#c4832a"], ["#a95bd0", "#7d3da0"],
   ["#22b0b5", "#187f86"], ["#ee7fa6", "#c2567e"], ["#f2f0e6", "#c3c4c9"], ["#ec7a32", "#b95722"],
 ];
@@ -90,16 +90,135 @@ function lei(g, points, y, color, dark) {
   });
 }
 
-/** Chapéu de palha visto de frente ou de costas. */
-function strawHat(g, y) {
-  block(g, 13, 2 + y, 14, 7, STRAW, 2);
-  rect(g, 13, 7 + y, 14, 2, RED);
-  block(g, 7, 9 + y, 26, 3, STRAW, 1);
-  rect(g, 8, 11 + y, 24, 1, STRAW_DARK);
-  for (const x of [16, 20, 24]) rect(g, x, 3 + y, 1, 3, STRAW_DARK);
+// ---------- acessórios ----------
+// Cada um desenha em três vistas: "front", "back" e "side" (olhando para a direita).
+// `y` acompanha o passo da capivara. Os das costas recebem `under`: verdadeiro
+// antes de desenhar o corpo, falso depois.
+const GOLD = "#f7c531", GOLD_DARK = "#d1921c";
+
+function strawHat(g, view, y) {
+  const side = view === "side";
+  block(g, side ? 22 : 13, (side ? 3 : 2) + y, side ? 11 : 14, side ? 6 : 7, STRAW, 2);
+  rect(g, side ? 22 : 13, 7 + y, side ? 11 : 14, 2, RED);
+  block(g, side ? 17 : 7, 9 + y, side ? 21 : 26, 3, STRAW, 1);
+  rect(g, side ? 18 : 8, 11 + y, side ? 19 : 24, 1, STRAW_DARK);
+  for (const x of side ? [25, 29] : [16, 20, 24]) rect(g, x, (side ? 4 : 3) + y, 1, 3, STRAW_DARK);
 }
 
-function capySide([flower, flowerDark], f) {
+const HEAD = {
+  semchapeu() {},
+  flor(g, view, y) {
+    const x = view === "side" ? 25 : view === "front" ? 25 : 14;
+    for (const [dx, dy] of [[0, -3], [3, 0], [0, 3], [-3, 0]]) rect(g, x + dx - 1, 8 + dy + y - 1, 3, 3, "#ff8fb8");
+    rect(g, x - 1, 7 + y, 3, 3, "#ffe07a");
+    rect(g, x + 3, 11 + y, 3, 1, "#5a9a5b");
+  },
+  laranja(g, view, y) {
+    const x = view === "side" ? 28 : 20;
+    oval(g, x, 7.5 + y, 5.5, 4.5, "#ff9a2e"); oval(g, x - 1.5, 6 + y, 2, 1.5, "#ffc27a");
+    rect(g, x, 2 + y, 1, 2, "#6b4226"); rect(g, x + 1, 2 + y, 4, 2, "#5cb85a");
+  },
+  melancia(g, view, y) {
+    // meia melancia virada para baixo: casca listrada em cima, polpa na aba
+    const x = view === "side" ? 20 : 11, w = 18;
+    block(g, x, 3 + y, w, 7, "#3f9a4e", 3);
+    for (const dx of [3, 8, 13]) rect(g, x + dx, 4 + y, 2, 5, "#24693a");
+    rect(g, x - 1, 9 + y, w + 2, 1, "#e9f7c8");
+    rect(g, x - 1, 10 + y, w + 2, 2, "#f0524f");
+    for (const dx of [2, 7, 12, 16]) rect(g, x + dx, 10 + y, 1, 1, "#2a1a16");
+  },
+  passarinho(g, view, y) {
+    const C = "#ffd23f", D = "#e09a1f", x = view === "side" ? 27 : 20;
+    oval(g, x, 7.5 + y, 4.2, 3.6, C);
+    if (view === "front") {
+      rect(g, x - 2, 5 + y, 1, 2, INK); rect(g, x + 1, 5 + y, 1, 2, INK); rect(g, x - 1, 7 + y, 2, 1, "#ff7a2e");
+      rect(g, x - 4, 7 + y, 1, 2, D); rect(g, x + 3, 7 + y, 1, 2, D);
+    }
+    if (view === "side") { oval(g, x + 2.5, 5 + y, 2.6, 2.6, C); rect(g, x + 5, 5 + y, 2, 1, "#ff7a2e"); rect(g, x + 3, 4 + y, 1, 1, INK); rect(g, x - 3, 7 + y, 4, 2, D); rect(g, x - 6, 6 + y, 3, 2, D); }
+    if (view === "back") { rect(g, x - 3, 6 + y, 2, 3, D); rect(g, x + 1, 6 + y, 2, 3, D); rect(g, x - 1, 9 + y, 2, 2, D); }
+    rect(g, x - (view === "side" ? 1 : 0), 2 + y, 1, 2, view === "side" ? C : D);
+  },
+  patinho(g, view, y) {
+    const C = "#ffd84d", D = "#e0a92c", side = view === "side";
+    // boia em volta da cabeça, com o patinho na frente
+    block(g, side ? 18 : 8, 7 + y, side ? 20 : 24, 5, C, 2);
+    rect(g, side ? 20 : 10, 10 + y, side ? 16 : 20, 1, D);
+    const x = side ? 33 : 20;
+    if (view === "back") { rect(g, 18, 5 + y, 4, 3, C); rect(g, 19, 4 + y, 3, 1, C); return; }
+    oval(g, x, 5 + y, 4.2, 3.8, C);
+    if (side) { rect(g, 36, 5 + y, 3, 2, "#ff8f3d"); rect(g, 34, 3 + y, 1, 2, INK); }
+    else { rect(g, 18, 6 + y, 4, 2, "#ff8f3d"); rect(g, 17, 3 + y, 1, 2, INK); rect(g, 22, 3 + y, 1, 2, INK); }
+  },
+  coroa(g, view, y) {
+    const x = view === "side" ? 22 : 13, w = view === "side" ? 12 : 14;
+    rect(g, x, 7 + y, w, 4, GOLD); rect(g, x, 10 + y, w, 1, GOLD_DARK);
+    for (const dx of [0, Math.floor(w / 2) - 1, w - 2]) { rect(g, x + dx, 3 + y, 2, 4, GOLD); rect(g, x + dx, 2 + y, 2, 1, "#fff3a8"); }
+    rect(g, x + 3, 8 + y, 1, 1, "#e8447a"); rect(g, x + Math.floor(w / 2) - 1, 8 + y, 2, 2, "#3fb6e8"); rect(g, x + w - 4, 8 + y, 1, 1, "#e8447a");
+  },
+};
+
+const FACE = {
+  bigode(g, view, y) {
+    const C = "#f6f0e2", D = "#cfc3ac";
+    if (view === "front") { rect(g, 14, 20 + y, 12, 2, C); rect(g, 13, 19 + y, 2, 2, C); rect(g, 25, 19 + y, 2, 2, C); rect(g, 19, 20 + y, 2, 1, D); }
+    if (view === "side") { rect(g, 31, 19 + y, 7, 2, C); rect(g, 29, 18 + y, 3, 2, C); rect(g, 33, 20 + y, 4, 1, D); }
+  },
+  oculos(g, view, y) {
+    const D = "#1d1b21";
+    if (view === "front") {
+      rect(g, 10, 13 + y, 20, 1, D); rect(g, 11, 13 + y, 7, 5, D); rect(g, 22, 13 + y, 7, 5, D); rect(g, 18, 14 + y, 4, 1, D);
+      for (const x of [12, 23]) { rect(g, x, 14 + y, 2, 1, "#7fd0ff"); rect(g, x, 15 + y, 1, 1, "#7fd0ff"); }
+    }
+    if (view === "side") { rect(g, 20, 14 + y, 7, 1, D); rect(g, 26, 14 + y, 7, 5, D); rect(g, 27, 15 + y, 2, 1, "#7fd0ff"); }
+    if (view === "back") { rect(g, 10, 14 + y, 2, 1, D); rect(g, 28, 14 + y, 2, 1, D); }
+  },
+  snorkel(g, view, y) {
+    const F = "#ff5f7a", G = "#a9e6f7", T = "#ffd23f";
+    if (view === "front") {
+      rect(g, 10, 14 + y, 20, 1, F); block(g, 11, 12 + y, 18, 6, F, 1); rect(g, 12, 13 + y, 7, 4, G); rect(g, 21, 13 + y, 7, 4, G);
+      for (const x of [13, 24]) rect(g, x, 14 + y, 2, 2, INK);
+      rect(g, 13, 13 + y, 1, 1, "#ffffff"); rect(g, 22, 13 + y, 1, 1, "#ffffff");
+      rect(g, 31, 6 + y, 2, 14, T); rect(g, 31, 5 + y, 2, 2, "#ff7a2e"); rect(g, 26, 21 + y, 7, 2, T);
+    }
+    if (view === "side") {
+      rect(g, 20, 14 + y, 7, 1, F); block(g, 25, 12 + y, 8, 7, F, 1); rect(g, 27, 13 + y, 5, 5, G); rect(g, 28, 15 + y, 2, 2, INK); rect(g, 27, 13 + y, 1, 1, "#ffffff");
+      rect(g, 22, 7 + y, 2, 14, T); rect(g, 22, 6 + y, 2, 2, "#ff7a2e"); rect(g, 22, 20 + y, 11, 2, T);
+    }
+    if (view === "back") { rect(g, 10, 14 + y, 20, 2, F); rect(g, 7, 6 + y, 2, 12, T); rect(g, 7, 5 + y, 2, 2, "#ff7a2e"); }
+  },
+};
+
+const BACK = {
+  asas(g, view, y, under) {
+    // três penas de cada lado, como as da Godvara
+    const W = "#ffffff", D = "#cfd9ea";
+    if ((view === "front" && under) || (view === "back" && !under)) {
+      for (const [out, fy, w] of [[19, 13, 12], [18, 18, 11], [15, 23, 9]]) {
+        for (const x of [20 - out, 20 + out - w]) { block(g, x, fy + y, w, 5, W, 1); rect(g, x + 1, fy + 4 + y, w - 2, 1, D); }
+      }
+      if (view === "back") rect(g, 18, 18 + y, 4, 8, D);
+    }
+    if (view === "side" && !under) {
+      for (const [x, fy, w] of [[2, 10, 15], [4, 15, 13], [7, 20, 10]]) { block(g, x, fy + y, w, 5, W, 1); rect(g, x + 1, fy + 4 + y, w - 2, 1, D); }
+    }
+  },
+  capa(g, view, y, under) {
+    const C = "#d6335a", D = "#a02244";
+    if (view === "front" && under) {
+      // abre dos ombros até a barra reta
+      for (let i = 0; i < 16; i++) { const half = 10 + Math.floor(i / 3); rect(g, 20 - half, 19 + i + y, half * 2, 1, i > 13 ? D : C); }
+      for (const x of [8, 31]) rect(g, x, 25 + y, 1, 8, D);
+    }
+    if (view === "front" && !under) { rect(g, 11, 23 + y, 3, 2, C); rect(g, 26, 23 + y, 3, 2, C); }
+    if (view === "side" && !under) { for (let i = 0; i < 15; i++) rect(g, 2 + Math.max(0, 3 - i), 16 + i + y, 17 - Math.floor(i / 4), 1, i > 12 ? D : C); rect(g, 6, 20 + y, 1, 9, D); rect(g, 12, 20 + y, 1, 9, D); }
+    if (view === "back" && !under) { block(g, 8, 19 + y, 24, 15, C, 2); rect(g, 14, 22 + y, 1, 10, D); rect(g, 25, 22 + y, 1, 10, D); rect(g, 8, 32 + y, 24, 1, D); }
+  },
+};
+
+/** Uma peça sozinha, para a prateleira da lojinha. */
+const itemArt = (id) => sprite(CAPY.w, CAPY.h, INK, (g) => (HEAD[id] ?? FACE[id] ?? BACK[id])(g, HEAD[id] || FACE[id] ? "front" : "back", 0, false));
+
+function capySide([flower, flowerDark], f, look) {
   // f: 0 parado, 1 e 2 passos alternados
   const up = f === 0 ? 0 : 1;
   return sprite(CAPY.w, CAPY.h, INK, (g) => {
@@ -123,21 +242,19 @@ function capySide([flower, flowerDark], f) {
     rect(g, 28, 15 + y, 2, 3, INK);
     rect(g, 28, 15 + y, 1, 1, WHITE);
     block(g, 19, 10 + y, 4, 5, FUR_DARK, 1);
+    look.back?.(g, "side", y, false);
     lei(g, [[17, 20], [18, 23], [21, 25], [24, 26], [27, 25]], y, flower, flowerDark);
-    // chapéu de palha
-    block(g, 22, 3 + y, 11, 6, STRAW, 2);
-    rect(g, 22, 7 + y, 11, 2, RED);
-    block(g, 17, 9 + y, 21, 3, STRAW, 1);
-    rect(g, 18, 11 + y, 19, 1, STRAW_DARK);
-    rect(g, 25, 4 + y, 1, 3, STRAW_DARK); rect(g, 29, 4 + y, 1, 3, STRAW_DARK);
+    look.face?.(g, "side", y);
+    look.head(g, "side", y);
   });
 }
 
-function capyFront([flower, flowerDark], f) {
+function capyFront([flower, flowerDark], f, look) {
   const y = f === 0 ? 0 : -1;
   return sprite(CAPY.w, CAPY.h, INK, (g) => {
     rect(g, 12, 31, 5, f === 1 ? 3 : 5, SNOUT);
     rect(g, 23, 31, 5, f === 2 ? 3 : 5, SNOUT);
+    look.back?.(g, "front", y, true);
     block(g, 9, 18 + y, 22, 15, FUR, 4);
     block(g, 14, 25 + y, 12, 7, FUR_LIGHT, 2);
     block(g, 9, 10 + y, 4, 5, FUR_DARK, 1);
@@ -152,11 +269,13 @@ function capyFront([flower, flowerDark], f) {
     rect(g, 12, 14 + y, 1, 1, WHITE);
     rect(g, 26, 14 + y, 1, 1, WHITE);
     lei(g, [[10, 24], [13, 26], [16, 28], [19, 28], [22, 28], [25, 26], [28, 24]], y, flower, flowerDark);
-    strawHat(g, y);
+    look.back?.(g, "front", y, false);
+    look.face?.(g, "front", y);
+    look.head(g, "front", y);
   });
 }
 
-function capyBack([flower, flowerDark], f) {
+function capyBack([flower, flowerDark], f, look) {
   const y = f === 0 ? 0 : -1;
   return sprite(CAPY.w, CAPY.h, INK, (g) => {
     rect(g, 12, 31, 5, f === 1 ? 3 : 5, SNOUT);
@@ -164,29 +283,39 @@ function capyBack([flower, flowerDark], f) {
     block(g, 11, 10 + y, 18, 14, FUR, 2);
     block(g, 9, 10 + y, 4, 5, FUR_DARK, 1);
     block(g, 27, 10 + y, 4, 5, FUR_DARK, 1);
-    strawHat(g, y);
+    look.face?.(g, "back", y);
+    look.head(g, "back", y);
     block(g, 9, 20 + y, 22, 13, FUR, 4);
     block(g, 13, 24 + y, 14, 4, FUR_LIGHT, 2);
     rect(g, 14, 30 + y, 12, 2, FUR_DARK);
+    look.back?.(g, "back", y, false);
     lei(g, [[10, 19], [13, 20], [16, 20], [19, 20], [22, 20], [25, 20], [28, 19]], y, flower, flowerDark);
   });
 }
 
 const capyCache = new Map();
 
-/** Quadros [direção][passo] da capivara; a cor do colar de flores sai do nome. */
-export function capyFor(name) {
+/** Cor do colar de quem ainda não escolheu: sai do nome. */
+export function colorOf(name) {
   let hash = 7;
   for (const ch of name.toLowerCase()) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-  const i = hash % FLOWERS.length;
-  if (!capyCache.has(i)) {
-    const s = FLOWERS[i], frames = [0, 1, 2];
-    const right = frames.map((f) => capySide(s, f));
-    capyCache.set(i, [
-      frames.map((f) => capyFront(s, f)), right.map((c) => flip(c)), right, frames.map((f) => capyBack(s, f)),
+  return hash % FLOWERS.length;
+}
+
+/** Quadros [direção][passo] da capivara, com o colar e os acessórios de `look`. */
+export function capyFor(name, look = {}) {
+  const color = FLOWERS[look.color] ? look.color : colorOf(name);
+  const key = [color, look.head, look.face, look.back].join();
+  if (!capyCache.has(key)) {
+    // Um acessório que este navegador ainda não conhece é ignorado.
+    const wear = { head: HEAD[look.head] ?? strawHat, face: FACE[look.face], back: BACK[look.back] };
+    const s = FLOWERS[color], frames = [0, 1, 2];
+    const right = frames.map((f) => capySide(s, f, wear));
+    capyCache.set(key, [
+      frames.map((f) => capyFront(s, f, wear)), right.map((c) => flip(c)), right, frames.map((f) => capyBack(s, f, wear)),
     ]);
   }
-  return capyCache.get(i);
+  return capyCache.get(key);
 }
 
 /** Patinha levantada, para dançar. */
@@ -434,6 +563,17 @@ const art = {
     rect(g, 7, 14, 3, 30, "#d9a95a"); rect(g, 9, 14, 1, 30, "#b07c36");
     for (const y of [20, 27, 34, 41]) rect(g, 6, y, 5, 1, "#8a5c28");
     block(g, 4, 9, 9, 7, "#b07c36", 1); rect(g, 4, 11, 9, 1, "#7a5024");
+  }),
+  // plaquinha da trilha, apontando para a lojinha
+  sign: sprite(30, 32, "#4a2f1e", (g) => {
+    rect(g, 14, 14, 3, 16, "#8a5c33");
+    block(g, 5, 3, 23, 12, "#d9a95a", 1); rect(g, 6, 13, 21, 1, "#b07c36");
+    for (let i = 0; i < 5; i++) rect(g, 1 + i, 9 - i, 5 - i + 1, 1 + i * 2 > 9 ? 9 : 1 + i * 2, "#d9a95a");
+    const L = "#6b3f1e"; // LOJA
+    rect(g, 7, 6, 1, 5, L); rect(g, 7, 10, 3, 1, L);
+    rect(g, 11, 6, 3, 5, L); rect(g, 12, 7, 1, 3, "#d9a95a");
+    rect(g, 17, 6, 1, 5, L); rect(g, 15, 10, 2, 1, L); rect(g, 15, 9, 1, 1, L);
+    rect(g, 19, 6, 3, 1, L); rect(g, 19, 6, 1, 5, L); rect(g, 21, 6, 1, 5, L); rect(g, 19, 8, 3, 1, L);
   }),
   // boia de flamingo, balançando no mar
   flamingo: sprite(42, 42, "#8f2c58", (g) => {
@@ -1159,6 +1299,41 @@ export function drawSea(g, time) {
     const x = 470 + ((i * 47) % 165), y = 262 + ((i * 29) % 92);
     if (inSea(x, y) && Math.sin(time * 2 + i * 1.7) > 0.2) rect(g, Math.round(x + Math.sin(time + i) * 2), y, i % 3 ? 4 : 6, 1, "#b9f0f2");
   }
+}
+
+export const STALL = { w: 240, h: 126 };
+
+/** Close da barraquinha: a Godvara atrás do balcão e, na frente, a capivara de quem compra. */
+export function drawStall(g, time, art) {
+  const { w, h } = STALL;
+  g.imageSmoothingEnabled = false;
+  rect(g, 0, 0, w, h, "#8fd3e8"); rect(g, 0, 58, w, 10, "#43c0d1"); rect(g, 0, 58, w, 1, "#b9f0f2");
+  rect(g, 0, 68, w, h - 68, "#f2d9a2");
+  for (let i = 0; i < 40; i++) rect(g, (i * 67) % w, 72 + ((i * 31) % 52), 2, 1, i % 2 ? "#e4c384" : "#fff3cf");
+  for (const x of [30, 206]) rect(g, x, 18, 5, 90, "#a8693c"), rect(g, x + 4, 18, 1, 90, "#7a4a28");
+  rect(g, 35, 26, 171, 62, "#7a4a28");
+  for (let y = 26; y < 88; y += 8) rect(g, 35, y, 171, 1, "#8f5a33");
+  // prateleiras com as mercadorias
+  rect(g, 37, 45, 44, 3, "#d99c62"); rect(g, 159, 45, 44, 3, "#d99c62"); rect(g, 170, 72, 33, 3, "#d99c62");
+  [["laranja", 27, 34], ["coroa", 46, 34], ["melancia", 150, 33], ["patinho", 171, 33], ["snorkel", 164, 49]].forEach(([id, x, y]) => g.drawImage(itemArt2(id), x, y));
+  // a capivara deus cuida do caixa: brilha e flutua de leve
+  g.globalAlpha = 0.7; g.drawImage(GLOW, 60, 6, 120, 120); g.globalAlpha = 1;
+  g.drawImage(GODVARA, 0, 0, 56, 36, 64, 27 + Math.round(Math.sin(time * 1.6)), 112, 72);
+  // balcão
+  rect(g, 26, 84, 188, 6, "#e5ad72"); rect(g, 26, 89, 188, 2, "#a8693c"); rect(g, 30, 91, 180, 20, "#c98a52");
+  for (let x = 30; x < 210; x += 15) rect(g, x, 91, 1, 20, "#a8693c");
+  // toldo listrado
+  for (let i = 0; i < 12; i++) {
+    const x = 22 + i * 16.4, c = i % 2 ? "#fff6e3" : "#ff6f59";
+    rect(g, Math.round(x), 8, 17, 15, c); oval(g, Math.round(x) + 8.2, 23, 8.2, 5, c);
+  }
+  rect(g, 22, 6, 197, 3, "#c4503d");
+  g.drawImage(art, 0, 0, 40, 40, 0, 49, 80, 80);
+}
+const itemCache = new Map();
+function itemArt2(id) {
+  if (!itemCache.has(id)) itemCache.set(id, itemArt(id));
+  return itemCache.get(id);
 }
 
 /** Luz quente suave usada nas tochas, nas janelas e no ouro. */

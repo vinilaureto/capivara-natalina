@@ -123,6 +123,26 @@ button:disabled { opacity: .6; cursor: default; }
 .photo .plain:hover { background: #35695a; }
 #view.can-click { cursor: pointer; }
 
+/* Lojinha */
+.shop { width: min(560px, 100% - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; touch-action: pan-y; }
+.shop > canvas { display: block; width: 100%; image-rendering: pixelated; margin-bottom: 10px; border: 3px solid #8a5230; }
+.shop h3 { font: 700 19px/1.2 "Pixelify Sans", system-ui, sans-serif; color: var(--gold); margin: 12px 0 6px; }
+.shop h3 small { font: 400 14px "Trebuchet MS", system-ui, sans-serif; color: var(--muted); }
+.colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.colors button { width: 44px; height: 44px; padding: 0; border: 3px solid var(--night); border-radius: 50%; background: radial-gradient(circle, #fff6cf 0 22%, var(--flower) 24% 62%, var(--dark) 64%); box-shadow: none; }
+.colors [aria-pressed="true"], .items [aria-pressed="true"] { border-color: var(--gold); outline: 2px solid var(--gold); }
+.items { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.items button {
+  height: auto; padding: 4px 4px 7px; font: 400 14px/1.2 "Trebuchet MS", system-ui, sans-serif;
+  background: var(--pine-light); border: 3px solid var(--night); box-shadow: none;
+}
+.items button:hover { background: #35695a; }
+.items canvas { display: block; width: 80px; height: 80px; margin: 0 auto; image-rendering: pixelated; }
+.items span, .items small { display: block; }
+.items small { color: var(--gold); font-size: 14px; margin-top: 2px; }
+.shop .note { color: var(--gold); min-height: 1.45em; margin-top: 8px; }
+.shop .row { position: sticky; bottom: -20px; margin-top: 4px; padding: 8px 0 14px; background: var(--pine); }
+
 .stick {
   position: fixed; z-index: 1; width: 96px; height: 96px; margin: -48px 0 0 -48px;
   border: 3px solid #fff9; border-radius: 50%; pointer-events: none;
@@ -163,7 +183,6 @@ h2 { font-size: 24px; font-weight: 700; color: var(--gold); margin-bottom: 6px; 
   flex: none; height: auto; min-height: 44px; margin: 8px 6px 4px 0; padding: 6px 8px;
   font: inherit; color: var(--cream); background: var(--pine-light); box-shadow: none;
 }
-.talk + .talk { margin-top: 0; }
 .talk:hover { background: #35695a; }
 .talk:active { box-shadow: none; }
 kbd { font: inherit; font-weight: 700; padding: 1px 7px; color: #2b1a18; background: var(--cream); box-shadow: 0 2px 0 #b9a988; }

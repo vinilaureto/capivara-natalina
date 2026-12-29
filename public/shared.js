@@ -31,6 +31,25 @@ export const JOIN_SAFE_MS = 5000; // proteção de quem acabou de entrar
 export const SNOW_CHANCE = 0.1;
 export const SNOW_WAIT_MS = 30 * 60_000; // depois de soltar um, descansa para a sala toda
 
+// Lojinha. A cor do colar é grátis; o resto custa pontos. `slot` é o lugar do
+// corpo: cada um leva um acessório por vez. O id fica salvo: não renomeie.
+export const COLOR_COUNT = 8;
+export const SLOTS = ["head", "face", "back"];
+export const SHOP_ITEMS = {
+  semchapeu: { slot: "head", name: "Sem chapéu", price: 0 },
+  flor: { slot: "head", name: "Florzinha", price: 5 },
+  laranja: { slot: "head", name: "Laranja", price: 10 },
+  melancia: { slot: "head", name: "Chapéu de melancia", price: 20 },
+  patinho: { slot: "head", name: "Boia de patinho", price: 25 },
+  passarinho: { slot: "head", name: "Passarinho", price: 30 },
+  coroa: { slot: "head", name: "Coroa", price: 10, gold: true }, // paga com drinks de ouro
+  bigode: { slot: "face", name: "Bigode", price: 10 },
+  oculos: { slot: "face", name: "Óculos escuros", price: 15 },
+  snorkel: { slot: "face", name: "Snorkel", price: 20 },
+  capa: { slot: "back", name: "Capa de herói", price: 40 },
+  asas: { slot: "back", name: "Asas da Godvara", price: 60 },
+};
+
 export const NAME_MAX = 14;
 export const CHAT_MAX = 80;
 export const GOD_MAX = 200;
@@ -59,12 +78,13 @@ export const OBSTACLES = [
   { type: "castle", x: 214, y: 292, r: 11, w: 36, h: 36 },
   palm(34, 74), palm(212, 66), palm(420, 62), palm(600, 78), palm(556, 62),
   palm(36, 214), palm(66, 318), palm(34, 336), palm(376, 330), palm(608, 212),
+  { type: "sign", x: 28, y: 238, r: 3, w: 26, h: 28 },
   // Boia no mar, em duas camadas: a capivara fica entre elas. Não é sólida.
   { type: "flamingo", ...FLOAT, z: FLOAT.y, w: 34, h: 36, soft: true },
   { type: "flamingoFront", ...FLOAT, z: FLOAT.y + 0.2, w: 34, h: 36, soft: true },
   torch(238, 158), torch(404, 158), torch(238, 250), torch(404, 250),
   // banquinhos em volta da mesa do guarda-sol
-  seat(284, 208, 0), seat(356, 208, 1), seat(301, 229, 2), seat(339, 229, 3),
+  seat(276, 207, 0), seat(364, 207, 1), seat(295, 236, 2), seat(345, 236, 3),
 ];
 
 // Pode não existir em outro tema; sem ele, só não há surpresa.
@@ -150,6 +170,10 @@ export function shore(y, grow = 0) {
   const half = (SEA.rx + grow) * Math.sqrt(k);
   return [Math.round(SEA.x - half + Math.sin(y / 9) * 4 + Math.sin(y / 23) * 3), Math.min(WORLD.w, Math.round(SEA.x + half))];
 }
+
+/** Fim da trilha da esquerda, onde a lojinha abre. `slack` dá folga ao atraso da rede. */
+export const SHOP = { x: 20, y: 259 };
+export const atShop = (p, slack = 0) => (p.room ?? OUTSIDE) === OUTSIDE && p.x < SHOP.x + 8 + slack && Math.abs(p.y - SHOP.y) < 26 + slack;
 
 /** Em cima da boia? Vale para quem está parado; quem passa nadando não sobe. */
 export const onFloat = (p) => (p.room ?? OUTSIDE) === OUTSIDE && Math.abs(p.x - FLOAT.x) < 15 && Math.abs(p.y - FLOAT.y) < 11;

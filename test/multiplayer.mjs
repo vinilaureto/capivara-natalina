@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import {
-  cleanName, freeSpot, step, BITE_WAIT_MS, OBSTACLES, SNOWMAN, HOUSE_OBSTACLES, HOUSE, OUTSIDE, HOUSE_SPAWN_MS, PLAYER_R, inSea, onFloat, FLOAT,
+  cleanName, freeSpot, step, BITE_WAIT_MS, OBSTACLES, SNOWMAN, HOUSE_OBSTACLES, HOUSE, OUTSIDE, HOUSE_SPAWN_MS, PLAYER_R, inSea, onFloat, FLOAT, SHOP, SHOP_ITEMS, atShop,
 } from "../public/shared.js";
 
 const PORT = 8799;
@@ -496,13 +496,34 @@ try {
     ok("boneco de neve solta um panetone comum e descansa");
   }
 
+  const wardrobe = () => back.log.findLast((m) => m.t === "wardrobe");
+  const shop = async (msg) => { back.send({ t: "shop", ...msg }); await sleep(200); };
+  await shop({ do: "color", color: 3 });
+  assert(!back.log.some((m) => m.t === "look"), "comprou longe da lojinha");
+  await back.follow(SHOP, () => atShop(back));
+  await shop({ do: "open" });
+  const points = back.row("ana").score;
+  assert.equal(wardrobe().balance, points);
+  await shop({ do: "color", color: 3 });
+  await shop({ do: "color", color: 99 });
+  await shop({ do: "wear", item: "coroa" });
+  await shop({ do: "buy", item: "constructor" });
+  assert(back.row("ana").gold < SHOP_ITEMS.coroa.price);
+  await shop({ do: "buy", item: "coroa" });
+  await shop({ do: "buy", item: "flor" });
+  await shop({ do: "buy", item: "flor" });
+  assert.deepEqual([wardrobe().owned, wardrobe().balance], [["flor"], points - SHOP_ITEMS.flor.price], "cobrou errado");
+  assert.deepEqual(back.log.findLast((m) => m.t === "look").look, { color: 3, head: "flor" });
+  assert.equal(back.row("ana").score, points - SHOP_ITEMS.flor.price, "a compra não saiu do placar");
+  ok("lojinha: cor grátis, a compra sai do placar, não cobra duas vezes e só funciona no balcão");
+
   back.ws.send("{lixo"); back.ws.send("null"); back.go("x", 1e999);
   await sleep(300);
   assert.equal(back.ws.readyState, WebSocket.OPEN);
   ok("mensagens inválidas são ignoradas");
 
   const again = new Bot("ana", "celular");
-  await again.wait("welcome");
+  assert.deepEqual((await again.wait("welcome")).players.find((p) => p.name === "ana").look, { color: 3, head: "flor" }, "esqueceu a roupa");
   assert.equal((await back.wait("bye")).code, "trocado");
   ok("mesma pessoa em outra aba assume o lugar");
   again.ws.close();
@@ -514,18 +535,26 @@ try {
   const official = room((db) => db.prepare("SELECT * FROM placar").all());
   assert.equal(official.length, copy.size);
   for (const r of official) assert.deepEqual({ ...copy.get(r.chave) }, { ...r });
-  assert(copy.get("ana").pontos >= saved + 10);
+  assert(copy.get("ana").pontos >= saved + 10 - SHOP_ITEMS.flor.price);
   ok("pontos feitos durante o jogo chegam ao D1, iguais aos da sala");
 
+  room((db) => db.exec("UPDATE placar SET dourados = 25 WHERE chave = 'ana'"));
   await boot(0, 2500, 4000);
   const swimmer = new Bot("ana", "celular");
   await swimmer.wait("board");
-  const before = swimmer.row("ana").score;
+  const rich = swimmer.row("ana").score;
+  await swimmer.follow(SHOP, () => atShop(swimmer));
+  const richer = swimmer.row("ana").score; // pode ter pego um item no caminho
+  assert(richer >= rich);
+  swimmer.send({ t: "shop", do: "buy", item: "coroa" });
+  await sleep(200);
+  assert.deepEqual([swimmer.row("ana").gold, swimmer.row("ana").score], [25 - SHOP_ITEMS.coroa.price, richer], "a coroa deve custar só ouro");
   // Parada na boia de flamingo, está a salvo.
   await swimmer.walkTo(FLOAT, () => Math.hypot(swimmer.x - FLOAT.x, swimmer.y - FLOAT.y) < 8);
   await sleep(4000);
   assert(!swimmer.log.some((m) => m.t === "pinch"), "o caranguejo beliscou em cima da boia");
   await swimmer.walkTo({ x: 490, y: 335 }, () => inSea(swimmer.x, swimmer.y) && !onFloat(swimmer));
+  const before = swimmer.row("ana").score; // só agora: no caminho pode ter pego um item
   const pinch = await swimmer.wait("pinch");
   assert.deepEqual([pinch.id, pinch.ms, pinch.lost], [swimmer.id, 4000, 1]);
   await sleep(200);
@@ -547,9 +576,12 @@ try {
   for (let i = 0; i < 60 && escaped.log.filter((m) => m.t === "free").length < 2; i++) await sleep(100);
   await sleep(500);
   assert(escaped.x < mine.x - 10, "continuou presa depois do tempo");
+  const kept = escaped.row("ana").score; // pode ter pego um item na saída
   escaped.ws.close();
   await sleep(4000);
-  assert.equal(d1().get("ana").pontos, before - 2, "o D1 não aceitou o ponto perdido");
+  assert.equal(d1().get("ana").pontos, kept, "o D1 não aceitou o ponto perdido");
+  assert.equal(d1().get("ana").dourados, 25 - SHOP_ITEMS.coroa.price, "o D1 não aceitou o ouro gasto");
+  ok("coroa custa drinks de ouro, e o D1 acompanha");
   ok("caranguejo belisca quem demora no mar, menos na boia: tira 1 ponto, prende e não solta quem recarrega");
   console.log("\nTudo certo.");
 } catch (e) {

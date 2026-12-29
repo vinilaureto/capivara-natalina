@@ -1,15 +1,16 @@
 import {
-  WORLD, TICK, OBSTACLES, HOUSE_OBSTACLES, OUTSIDE, HOUSE, FRAMES, FRAME_EDGE, CABIN, CHAIR, FLOAT, inSea, onFloat, step, cleanName, cleanChat, NAME_MAX, CHAT_MAX,
+  WORLD, TICK, OBSTACLES, HOUSE_OBSTACLES, OUTSIDE, HOUSE, FRAMES, FRAME_EDGE, CABIN, CHAIR, FLOAT, inSea, onFloat, atShop, SHOP_ITEMS, step, cleanName, cleanChat, NAME_MAX, CHAT_MAX,
   BITE_WAIT_MS, STUN_MS, SAFE_MS, SNOWMAN,
 } from "./shared.js";
 import {
-  CAPY, capyFor, COLA, drinkFor, CRAB, CRAB_LEFT, PAW, danceStep, drawNotes, GODVARA, drawObstacle, floatHop, drawFrame, drawWindow, drawAircon, drawSea, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
+  CAPY, capyFor, colorOf, FLOWERS, STALL, drawStall, COLA, drinkFor, CRAB, CRAB_LEFT, PAW, danceStep, drawNotes, GODVARA, drawObstacle, floatHop, drawFrame, drawWindow, drawAircon, drawSea, makeGround, makeHouse, GLOW, LIGHTS, HOUSE_LIGHTS,
   JAW_TOP, JAW_BOTTOM, STAR,
 } from "./art.js";
 
 const $ = (id) => document.getElementById(id);
 const game = $("game"), view = $("view"), joinForm = $("join"), nameInput = $("name");
-const chat = $("chat"), sayInput = $("say"), talk = $("talk"), biteButton = $("bite"), danceButton = $("dance");
+const chat = $("chat"), sayInput = $("say"), talk = $("talk"), biteButton = $("bite");
+const shopBox = $("shop"), stall = $("shopScene").getContext("2d");
 const photoBox = $("photo"), photoFile = $("photoFile");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -68,9 +69,10 @@ function connect() {
 
 function resetWorld() {
   closeChat();
-  talk.hidden = danceButton.hidden = biteButton.hidden = true;
+  talk.hidden = biteButton.hidden = true;
   hideGod();
   photoBox.close();
+  shopBox.close();
   showNotice("");
   myId = null;
   players.clear();
@@ -93,10 +95,11 @@ function receive(m) {
       seq = 0; sentX = 0; sentY = 0;
       history = [{ seq: 0, dx: 0, dy: 0, ticks: 0 }];
       joinForm.hidden = true;
-      talk.hidden = danceButton.hidden = biteButton.hidden = false;
+      talk.hidden = biteButton.hidden = false;
       biteReady = performance.now() + (m.bite ?? 0);
       nameInput.blur();
       hideToast();
+      shopSeen = true; // quem nasce ali não é surpreendido pela lojinha
       showNotice(m.notice);
       break;
     }
@@ -146,6 +149,18 @@ function receive(m) {
     case "bite": bitten(m); break;
     case "board": drawBoard(m.rows, m.hidden); break;
     case "notice": showNotice(m.text); break;
+    case "wardrobe":
+      wardrobe = m;
+      if (shopBox.open) fillShop();
+      break;
+    case "look": {
+      const p = players.get(m.id);
+      if (!p) break;
+      p.look = m.look;
+      p.art = capyFor(p.name, m.look);
+      if (m.id === myId && shopBox.open) fillShop();
+      break;
+    }
     case "photos": setPhotos(m.list); break;
     case "god": showGod(m.text); break;
     case "reload":
@@ -167,7 +182,6 @@ function bitten({ by, id, room, snow }) {
     biter.aim = d > 1 ? [dx / d, dy / d] : LUNGE[biter.dir];
   }
   if (victim) {
-    victim.dance = false;
     victim.stun = now + STUN_MS;
     victim.safe = victim.stun + SAFE_MS;
   }
@@ -205,7 +219,7 @@ function setPlayers(list) {
   for (const p of list) {
     if (!players.has(p.id)) {
       players.set(p.id, {
-        ...p, art: capyFor(p.name), moving: false, snaps: [], phase: 0,
+        ...p, art: capyFor(p.name, p.look), moving: false, snaps: [], phase: 0,
         stun: now + (p.stun ?? 0), safe: now + (p.safe ?? 0), lunge: -1e9,
         stuck: p.stuck ? now + p.stuck : 0,
       });
@@ -279,7 +293,7 @@ biteButton.addEventListener("pointerdown", (e) => {
 });
 
 addEventListener("keydown", (e) => {
-  if (photoBox.open) return;
+  if (photoBox.open || shopBox.open) return;
   if (!chat.hidden) return; // digitando: as letras não movem a capivara
   if (e.key === "Enter" && !e.repeat && myId !== null) {
     e.preventDefault();
@@ -338,9 +352,10 @@ function endDrag(e) {
   stick.hidden = true;
 }
 game.addEventListener("pointerup", (e) => {
-  // Toque sem arrastar: o bichinho fala, ou a moldura abre a foto.
+  // Toque sem arrastar: a capivara dança, o bichinho fala ou a moldura abre a foto.
   const tapped = e.pointerId === drag?.id && !drag.moved;
   endDrag(e);
+  if (tapped && tappedMe(e)) return toggleDance();
   const pet = tapped && petAt(e);
   if (pet) { pet.until = performance.now() + 1400; return; }
   const frame = tapped ? frameAt(e) : -1;
@@ -348,13 +363,24 @@ game.addEventListener("pointerup", (e) => {
 });
 game.addEventListener("pointercancel", endDrag);
 
-/** Ponto do mapa embaixo do ponteiro, ou null fora do quarto. */
-function pointInHouse(e) {
-  if (myId === null || me.room !== HOUSE) return null;
+/** Ponto do mapa embaixo do ponteiro. */
+function mapPoint(e) {
   const r = view.getBoundingClientRect();
   return { x: ((e.clientX - r.left) / r.width) * WORLD.w, y: ((e.clientY - r.top) / r.height) * WORLD.h };
 }
+/** O mesmo, ou null fora do quarto. */
+const pointInHouse = (e) => (myId === null || me.room !== HOUSE ? null : mapPoint(e));
 const over = (p, b) => p && p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
+
+// Dois toques na própria capivara também fazem dançar: no celular não há tecla.
+let lastTap = 0;
+function tappedMe(e) {
+  const p = players.get(myId);
+  if (!p || !over(mapPoint(e), { x: p.x - 18, y: p.y - 40, w: 36, h: 46 })) return false;
+  const twice = e.timeStamp - lastTap < 400;
+  lastTap = twice ? 0 : e.timeStamp;
+  return twice;
+}
 
 /** Número da moldura embaixo do ponteiro, ou -1. */
 const frameAt = (e) => { const p = pointInHouse(e); return FRAMES.findIndex((f) => over(p, f)); };
@@ -382,7 +408,7 @@ function direction() {
   return dx && dy ? [dx * Math.SQRT1_2, dy * Math.SQRT1_2] : [dx, dy];
 }
 
-/** Dança até andar ou apertar de novo; todos veem. */
+/** Dança até andar ou apertar de novo; todos veem. É um segredo: a tela não conta que existe. */
 const toggleDance = () => send({ t: "dance" });
 
 /** Só avisa o servidor quando a direção muda. */
@@ -489,13 +515,9 @@ function drawDancer(p, time) {
 
 function drawPlayer(p, time, now) {
   const dizzy = stunned(p, now);
+  if (p.dance && !dizzy && !stuck(p)) return drawDancer(p, time);
   // Protegida: fica um pouco transparente, para ninguém achar que a mordida falhou.
   if (!dizzy && now < p.safe) lg.globalAlpha = 0.85;
-  if (p.dance && !dizzy && !stuck(p)) {
-    drawDancer(p, time);
-    lg.globalAlpha = 1;
-    return;
-  }
   if (working(p)) {
     const typing = !calm.matches && Math.floor(time * 5) % 4 === 0 ? 1 : 0;
     lg.drawImage(p.art[1][0], CHAIR.x - CAPY.footX, CHAIR.y - 7 - CAPY.footY + typing);
@@ -708,6 +730,7 @@ function frame(now) {
   if (myId !== null) {
     acc += dt;
     while (acc >= TICK_MS) { acc -= TICK_MS; localTick(); }
+    visitShop(time);
     const fade = Math.exp(-dt / 90), k = acc / TICK_MS;
     me.ex *= fade; me.ey *= fade;
     for (const [id, p] of players) {
@@ -883,10 +906,100 @@ sayInput.addEventListener("keydown", (e) => {
 // Clicou fora: volta a andar, e o rascunho espera o próximo Enter.
 sayInput.addEventListener("blur", () => { chat.hidden = true; });
 talk.addEventListener("click", openChat);
-danceButton.addEventListener("click", () => {
-  danceButton.blur(); // senão o espaço apertaria o botão de novo
-  toggleDance();
+
+// ---------- lojinha ----------
+
+let wardrobe = { owned: [], balance: 0, gold: 0 };
+let trying = null; // acessório no provador, ainda não comprado
+let shopSeen = true; // já abriu nesta visita: só abre de novo depois de sair de perto
+
+/** Abre ao chegar no fim da trilha e anima a barraquinha enquanto estiver aberta. */
+function visitShop(time) {
+  const near = atShop(me);
+  if (near && !shopSeen && !stuck(players.get(myId))) openShop();
+  shopSeen = near;
+  if (!shopBox.open) return;
+  const p = players.get(myId), step = calm.matches ? 0 : [0, 1, 0, 2][Math.floor(time * 3) % 4];
+  drawStall(stall, calm.matches ? 0.5 : time, capyFor(p.name, tryLook())[0][step]);
+}
+
+const myLook = () => players.get(myId)?.look ?? {};
+const tryLook = () => (trying ? { ...myLook(), [SHOP_ITEMS[trying].slot]: trying } : myLook());
+const shopSend = (msg) => send({ t: "shop", ...msg });
+
+const cost = ({ price, gold }) => `${price} ${gold ? "de ouro" : price === 1 ? "ponto" : "pontos"}`;
+
+function openShop() {
+  letGo();
+  trying = null;
+  $("shopNote").textContent = "";
+  shopSend({ do: "open" });
+  fillShop();
+  shopBox.showModal();
+}
+
+function fillShop() {
+  const { name } = players.get(myId), look = myLook(), { owned, balance, gold } = wardrobe;
+  if (trying && owned.includes(trying)) {
+    $("shopNote").textContent = `${SHOP_ITEMS[trying].name} é seu! Já está usando.`;
+    trying = null;
+  }
+  $("shopBalance").textContent = `Você tem ${balance} ${balance === 1 ? "ponto" : "pontos"} e ${gold} de ouro. O que você comprar sai do placar.`;
+  const color = look.color ?? colorOf(name);
+  [...$("shopColors").children].forEach((b, i) => b.setAttribute("aria-pressed", i === color));
+  for (const b of $("shopItems").children) {
+    const { id } = b.dataset, item = SHOP_ITEMS[id], has = !item.price || owned.includes(id), on = look[item.slot] === id;
+    b.setAttribute("aria-pressed", trying ? trying === id : on);
+    b.lastElementChild.textContent = on ? "Usando" : has ? "Usar" : cost(item);
+    b.querySelector("canvas").getContext("2d").clearRect(0, 0, CAPY.w, CAPY.h);
+    b.querySelector("canvas").getContext("2d").drawImage(capyFor(name, { color, [item.slot]: id })[0][0], 0, 0);
+  }
+  const act = $("shopBuy"), item = SHOP_ITEMS[trying], missing = item ? item.price - (item.gold ? gold : balance) : 0;
+  act.hidden = !trying;
+  act.disabled = missing > 0;
+  if (item) act.textContent = missing > 0 ? `${missing === 1 ? "Falta" : "Faltam"} ${cost({ ...item, price: missing })}` : `Comprar por ${cost(item)}`;
+}
+
+function pickItem(id) {
+  const item = SHOP_ITEMS[id];
+  $("shopNote").textContent = "";
+  if (item.price && !wardrobe.owned.includes(id)) {
+    trying = trying === id ? null : id;
+    return fillShop();
+  }
+  trying = null;
+  // Clicar no que já está usando tira.
+  shopSend(myLook()[item.slot] === id ? { do: "wear", slot: item.slot, item: null } : { do: "wear", item: id });
+  fillShop();
+}
+
+FLOWERS.forEach(([color, dark], i) => {
+  const b = el("button");
+  b.type = "button";
+  b.style.setProperty("--flower", color);
+  b.style.setProperty("--dark", dark);
+  b.setAttribute("aria-label", `Colar ${["verde", "azul", "amarelo", "roxo", "turquesa", "rosa", "branco", "laranja"][i]}`);
+  b.addEventListener("click", () => shopSend({ do: "color", color: i }));
+  $("shopColors").append(b);
 });
+for (const [id, item] of Object.entries(SHOP_ITEMS)) {
+  const b = el("button"), c = el("canvas");
+  b.type = "button";
+  b.dataset.id = id;
+  c.width = CAPY.w; c.height = CAPY.h;
+  b.append(c, el("span", "", item.name), el("small"));
+  b.addEventListener("click", () => pickItem(id));
+  $("shopItems").append(b);
+}
+$("shopBuy").addEventListener("click", () => shopSend({ do: "buy", item: trying }));
+$("shopClose").addEventListener("click", () => shopBox.close());
+// Clicar fora também sai. As bordas da janela contam como dentro, por isso a conta.
+for (const box of [shopBox, photoBox]) {
+  box.addEventListener("pointerdown", (e) => {
+    const r = box.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) box.close();
+  });
+}
 
 let openFrame = -1;
 function openPhoto(frame) {
