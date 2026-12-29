@@ -1,0 +1,38 @@
+name: Relatar um erro
+description: Algo no jogo não funciona como deveria
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Se for uma falha de segurança, não abra uma issue. Use a aba **Security** do repositório.
+  - type: textarea
+    id: problema
+    attributes:
+      label: O que aconteceu?
+      description: Conte também o que você esperava. Uma captura de tela ajuda.
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como repetir
+      placeholder: |
+        1. Entrei no jogo com...
+        2. Apertei...
+    validations:
+      required: true
+  - type: dropdown
+    id: onde
+    attributes:
+      label: Onde aconteceu?
+      options:
+        - No jogo publicado
+        - Na minha máquina
+        - Nos dois
+    validations:
+      required: true
+  - type: input
+    id: aparelho
+    attributes:
+      label: Aparelho e navegador
+      placeholder: Android, Chrome 140
