@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "capivara-natalina",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" },
+  "durable_objects": {
+    "bindings": [{ "name": "SALA", "class_name": "Sala" }],
+    // Sem isto, uma sala com jogadores segue até 5 minutos no código antigo depois
+    // de publicar. Assim ela reinicia na hora, e os jogadores reconectam sozinhos.
+    "code_update_strategy": { "mode": "immediate" }
+  },
+  // Cópia do placar. O "database_id" é o do jogo oficial: não é segredo e não atrapalha rodar
+  // localmente. Para publicar em outra conta, troque pelo seu (ver docs/PUBLICACAO.md).
+  "d1_databases": [
+    { "binding": "DB", "database_name": "capivara-natalina", "migrations_dir": "migrations", "database_id": "e0da2683-a195-4b90-81f7-09b52ad5c898" }
+  ],
+  // Freia quem tentar adivinhar a senha do /admin (por IP).
+  "ratelimits": [
+    { "name": "LIMITE_ADMIN", "namespace_id": "2512", "simple": { "limit": 40, "period": 60 } }
+  ],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sala"] }],
+  "observability": { "enabled": true }
+}

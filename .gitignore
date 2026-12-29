@@ -1,0 +1,18 @@
+node_modules/
+.wrangler/
+
+# Segredos: só o exemplo vai para o repositório
+.dev.vars*
+!.dev.vars.example
+.env*
+
+# Bancos, backups e registros locais
+*.sqlite*
+*.log
+backup*.sql
+
+# Coisas de cada máquina
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

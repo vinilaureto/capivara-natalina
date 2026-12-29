@@ -1,0 +1,2 @@
+# Copie para .dev.vars. Vale só na sua máquina: abre http://localhost:8787/admin
+ADMIN_SENHA=capivara
