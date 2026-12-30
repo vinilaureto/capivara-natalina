@@ -29,7 +29,7 @@ export async function handleAdmin(request, env, sala) {
   }
   const json = (data) => Response.json(data, { headers: HEADERS });
   if (path === "/admin/conectados") return json(await sala.status());
-  if (["/admin/mensagem", "/admin/atualizar", "/admin/placar", "/admin/aviso", "/admin/tirar-foto"].includes(path)) {
+  if (["/admin/mensagem", "/admin/atualizar", "/admin/placar", "/admin/itens", "/admin/aviso", "/admin/tirar-foto"].includes(path)) {
     if (request.method !== "POST") return reply("Use POST.", 405, { Allow: "POST" });
     // O navegador manda a senha sozinho até em pedidos vindos de outros sites. Exigir
     // JSON barra esses pedidos: de outra origem, ele depende de uma permissão que não damos.
@@ -43,6 +43,10 @@ export async function handleAdmin(request, env, sala) {
     if (path === "/admin/placar") {
       if (typeof body?.hidden !== "boolean") return reply("Diga se o placar fica oculto.", 400);
       return json({ sent: await sala.setBoardHidden(body.hidden) });
+    }
+    if (path === "/admin/itens") {
+      if (typeof body?.paused !== "boolean") return reply("Diga se os itens ficam pausados.", 400);
+      return json({ sent: await sala.setItemsPaused(body.paused) });
     }
     if (path === "/admin/aviso") {
       const text = body?.text === null ? null : typeof body?.text === "string" ? body.text : "";

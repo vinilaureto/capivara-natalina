@@ -71,6 +71,7 @@
         </div>
       </form>
       <button class="plain" id="board" type="button" disabled>Ocultar pontuação</button>
+      <button class="plain" id="items" type="button" disabled>Pausar itens</button>
       <p id="noticeNow"></p>
       <p id="result" role="status"></p>
     </section>
@@ -136,14 +137,18 @@
       }));
     }
 
-    let hidden = false;
+    let hidden = false, paused = false;
     let changes = 0; // descarta respostas pedidas antes da última mudança
-    function showSettings(boardHidden, notice) {
+    function showSettings(boardHidden, itemsPaused, notice) {
       hidden = boardHidden;
+      paused = itemsPaused;
       $("board").textContent = hidden ? "Mostrar pontuação" : "Ocultar pontuação";
       $("board").disabled = false;
+      $("items").textContent = paused ? "Retomar itens" : "Pausar itens";
+      $("items").disabled = false;
       $("noticeOff").disabled = !notice;
-      $("noticeNow").textContent = `Pontuação ${hidden ? "oculta" : "visível"} para os jogadores. `
+      $("noticeNow").textContent = `Pontuação ${hidden || paused ? "oculta" : "visível"} para os jogadores. `
+        + (paused ? "Itens pausados: ninguém ganha nem perde pontos. " : "Itens caindo normalmente. ")
         + (notice ? `Aviso no ar: ${notice}` : "Nenhum aviso no ar.");
     }
 
@@ -155,8 +160,8 @@
         const res = await fetch(`${location.origin}/admin/conectados`)
           .catch(() => { throw new Error("Sem conexão com o servidor. Tentando de novo..."); });
         if (!res.ok) throw new Error(res.status === 401 ? "Senha recusada. Recarregue a página." : await res.text());
-        const { connections: list, pending, boardHidden, notice, photos } = await res.json();
-        if (asked === changes) showSettings(boardHidden, notice);
+        const { connections: list, pending, boardHidden, itemsPaused, notice, photos } = await res.json();
+        if (asked === changes) showSettings(boardHidden, itemsPaused, notice);
         drawPhotos(photos);
         $("saved").textContent = pending === 0 ? "Placar todo salvo no D1."
           : `${pending} ${pending === 1 ? "jogador espera" : "jogadores esperam"} para ser ${pending === 1 ? "salvo" : "salvos"} no D1.`;
@@ -234,6 +239,8 @@
     $("noticeOff").addEventListener("click", () => setting($("noticeOff"), "aviso", { text: null }, "Aviso removido."));
     $("board").addEventListener("click", () => setting($("board"), "placar", { hidden: !hidden },
       hidden ? "Pontuação visível de novo." : "Pontuação oculta. Os pontos continuam sendo salvos."));
+    $("items").addEventListener("click", () => setting($("items"), "itens", { paused: !paused },
+      paused ? "Os itens voltaram a cair." : "Itens pausados e placar fora da tela. Os pontos continuam salvos."));
     $("reload").addEventListener("click", () => {
       if (!confirm("Recarregar a página de todos que estão jogando? Eles voltam sozinhos, com os mesmos pontos.")) return;
       command($("reload"), "atualizar", {}, "Atualização enviada para");

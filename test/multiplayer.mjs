@@ -233,7 +233,7 @@ try {
   assert(!JSON.stringify([ana.log, bia.log]).includes('"ip"'), "IP vazou para os jogadores");
   ok("/admin exige senha, lista IPs e não os revela aos jogadores");
 
-  for (const path of ["/admin/mensagem", "/admin/atualizar", "/admin/placar", "/admin/aviso"]) {
+  for (const path of ["/admin/mensagem", "/admin/atualizar", "/admin/placar", "/admin/itens", "/admin/aviso"]) {
     assert.equal((await admin(null, path, { text: "oi" })).status, 401);
     assert.equal((await admin(ADMIN, path, { text: "oi" }, "text/plain")).status, 415);
     assert.equal((await admin(ADMIN, path)).status, 405);
@@ -419,6 +419,8 @@ try {
   await sleep(200);
   assert.deepEqual(bia.board, []);
   ok("admin oculta o placar e fixa um aviso");
+  assert.equal((await admin(ADMIN, "/admin/itens", { paused: 1 })).status, 400);
+  assert.deepEqual(await (await admin(ADMIN, "/admin/itens", { paused: true })).json(), { sent: 1 });
   bia.ws.close();
 
   const { pending } = await (await admin(ADMIN)).json();
@@ -441,6 +443,8 @@ try {
   assert.deepEqual({ ...oldRows.get("vó zilá") }, { chave: "vó zilá", nome: "Vó Zilá", pontos: 321, dourados: 7, visto_em: 1000, mordidas: 0 });
   assert.equal((await (await admin(ADMIN)).json()).pending, 0);
   ok("placar antigo vai inteiro para o D1");
+  assert.equal((await (await admin(ADMIN)).json()).itemsPaused, true, "a pausa se perdeu ao reiniciar");
+  await admin(ADMIN, "/admin/itens", { paused: false });
 
   const back = new Bot("ana", "celular");
   const hiddenBoard = await back.wait("board");
@@ -470,6 +474,24 @@ try {
   assert.equal(g.pts, 10);
   assert(back.row("ana").score >= saved + 10 && back.row("ana").gold >= 1);
   ok("item de ouro vale 10, mesmo com o placar oculto");
+
+  for (let i = 0; i < 60 && !back.items.size; i++) await sleep(100);
+  assert(back.items.size, "não havia item para sumir com a pausa");
+  const kept = back.row("ana");
+  await admin(ADMIN, "/admin/itens", { paused: true });
+  await sleep(200);
+  assert.equal(back.items.size, 0, "sobrou item no chão depois da pausa");
+  assert.deepEqual(back.board, [], "o placar continuou na tela durante a pausa");
+  const born = () => back.log.filter((m) => m.t === "item").length;
+  const bornBefore = born();
+  await sleep(5500);
+  assert.equal(born(), bornBefore, "nasceu item durante a pausa");
+  await admin(ADMIN, "/admin/itens", { paused: false });
+  await sleep(100);
+  assert.deepEqual(back.row("ana"), kept, "os pontos mudaram com a pausa");
+  for (let i = 0; i < 55 && born() === bornBefore; i++) await sleep(100);
+  assert.equal(born(), bornBefore + 1, "os itens não voltaram depois da pausa");
+  ok("pausa do admin limpa o chão, impede novos itens, esconde o placar sem perder pontos e sobrevive a reiniciar");
 
   // A surpresa só existe nos temas com boneco de neve.
   if (SNOWMAN) {
@@ -521,6 +543,8 @@ try {
   const swimmer = new Bot("ana", "celular");
   await swimmer.wait("board");
   const before = swimmer.row("ana").score;
+  // No caminho ela pode esbarrar em um item: o que ganhar entra na conta.
+  const won = (...bots) => bots.flatMap((b) => b.log.filter((m) => m.t === "got" && m.by === b.id)).reduce((a, m) => a + m.pts, 0);
   // Parada na boia de flamingo, está a salvo.
   await swimmer.walkTo(FLOAT, () => Math.hypot(swimmer.x - FLOAT.x, swimmer.y - FLOAT.y) < 8);
   await sleep(4000);
@@ -529,7 +553,7 @@ try {
   const pinch = await swimmer.wait("pinch");
   assert.deepEqual([pinch.id, pinch.ms, pinch.lost], [swimmer.id, 4000, 1]);
   await sleep(200);
-  assert.equal(swimmer.row("ana").score, before - 1);
+  assert.equal(swimmer.row("ana").score, before - 1 + won(swimmer));
   const { x: sx, y: sy } = swimmer;
   swimmer.go(-1, 0);
   await sleep(500);
@@ -542,14 +566,23 @@ try {
   await escaped.wait("free");
   await escaped.wait("pinch");
   await sleep(200);
-  assert.equal(escaped.row("ana").score, before - 2);
+  assert.equal(escaped.row("ana").score, before - 2 + won(swimmer, escaped));
   escaped.go(-1, 0);
   for (let i = 0; i < 60 && escaped.log.filter((m) => m.t === "free").length < 2; i++) await sleep(100);
   await sleep(500);
   assert(escaped.x < mine.x - 10, "continuou presa depois do tempo");
+  // Com a disputa pausada, o caranguejo prende mas não tira ponto.
+  await admin(ADMIN, "/admin/itens", { paused: true });
+  await escaped.walkTo({ x: 490, y: 335 }, () => inSea(escaped.x, escaped.y) && !onFloat(escaped));
+  const pinches = () => escaped.log.filter((m) => m.t === "pinch");
+  for (let i = 0; i < 60 && pinches().length < 2; i++) await sleep(100);
+  await admin(ADMIN, "/admin/itens", { paused: false });
+  await sleep(200);
+  assert.deepEqual([pinches().length, pinches().at(-1).lost, escaped.row("ana").score], [2, 0, before - 2 + won(swimmer, escaped)], "perdeu ponto na pausa");
+  const final = escaped.row("ana").score;
   escaped.ws.close();
   await sleep(4000);
-  assert.equal(d1().get("ana").pontos, before - 2, "o D1 não aceitou o ponto perdido");
+  assert.equal(d1().get("ana").pontos, final, "o D1 não aceitou o ponto perdido");
   ok("caranguejo belisca quem demora no mar, menos na boia: tira 1 ponto, prende e não solta quem recarrega");
   console.log("\nTudo certo.");
 } catch (e) {

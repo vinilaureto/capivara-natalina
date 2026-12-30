@@ -144,7 +144,7 @@ function receive(m) {
       break;
     }
     case "bite": bitten(m); break;
-    case "board": drawBoard(m.rows, m.hidden); break;
+    case "board": drawBoard(m.rows, m.hidden, m.paused); break;
     case "notice": showNotice(m.text); break;
     case "photos": setPhotos(m.list); break;
     case "god": showGod(m.text); break;
@@ -813,8 +813,11 @@ function el(tag, cls, text) {
   return n;
 }
 
-function drawBoard(rows, hidden = false) {
+function drawBoard(rows, hidden = false, paused = false) {
   $("boardHidden").hidden = !hidden;
+  $("boardHidden").textContent = paused
+    ? "A disputa está em pausa. Seus pontos estão guardados!"
+    : "O placar está oculto por enquanto. Seus pontos continuam valendo!";
   $("empty").hidden = hidden || rows.length > 0;
   $("rows").replaceChildren(...rows.map((r, i) => {
     const li = el("li", r.id === null ? "off" : r.id === myId ? "me" : "");

@@ -73,6 +73,7 @@ Em <http://localhost:8787/admin>. O usuário pode ser qualquer um; a senha é a 
 - conferir se o placar já está salvo no D1;
 - mandar uma mensagem como Godvara, a capivara deus, para quem está jogando;
 - ocultar a pontuação: o placar some para os jogadores, mas os pontos continuam sendo salvos;
+- pausar os itens, para parar a disputa: nada que pontue nasce, o que estava no chão some, o placar sai da tela e o caranguejo prende sem tirar ponto. Os pontos continuam salvos e voltam a aparecer quando você retomar;
 - fixar um aviso na parte de baixo da tela de todos, até você remover;
 - ver as fotos da parede do quarto e tirar qualquer uma;
 - recarregar a página de quem está jogando. Cada um volta sozinho, com o mesmo nome e os mesmos pontos.

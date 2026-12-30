@@ -66,6 +66,7 @@ export class Sala extends DurableObject {
     // Escolhas do /admin. Ficam salvas para valer também depois que a sala reinicia.
     const saved = Object.fromEntries(this.sql.exec("SELECT chave, valor FROM ajustes").toArray().map((r) => [r.chave, r.valor]));
     this.boardHidden = saved.placar_oculto === "1";
+    this.itemsPaused = saved.itens_pausados === "1";
     this.notice = saved.aviso ?? "";
     // Fotos das molduras. Qualquer pessoa no quarto pode trocar ou tirar qualquer
     // uma; `autor` é só o nome de quem pôs a foto atual.
@@ -245,7 +246,7 @@ export class Sala extends DurableObject {
     const snow = !victim && !!SNOWMAN && p.room === OUTSIDE &&
       Math.hypot(SNOWMAN.x - p.x, SNOWMAN.y - p.y) < BITE_R;
     this.broadcast({ t: "bite", by: p.id, id: victim?.id ?? null, room: p.room, snow });
-    if (snow && now >= this.snowReady && Math.random() < this.snowChance) {
+    if (snow && !this.itemsPaused && now >= this.snowReady && Math.random() < this.snowChance) {
       this.snowReady = now + SNOW_WAIT_MS;
       this.ctx.storage.kv.put("boneco", this.snowReady);
       // Cai do outro lado do boneco: quem mordeu ainda precisa ir buscar.
@@ -394,7 +395,7 @@ export class Sala extends DurableObject {
       ...c.origin,
     }));
     const photos = this.photoList().list;
-    return { connections, pending: this.pending(), boardHidden: this.boardHidden, notice: this.notice, photos };
+    return { connections, pending: this.pending(), boardHidden: this.boardHidden, itemsPaused: this.itemsPaused, notice: this.notice, photos };
   }
 
   /** Mostra uma mensagem da Godvara para todos; devolve quantos estão jogando, ou null se não há texto. */
@@ -415,6 +416,22 @@ export class Sala extends DurableObject {
   setBoardHidden(hidden) {
     this.boardHidden = hidden;
     this.saveSetting("placar_oculto", hidden ? "1" : "0");
+    this.broadcastBoard();
+    return this.players().length;
+  }
+
+  /**
+   * Pausa ou retoma a disputa. Na pausa ninguém ganha nem perde pontos: nada que
+   * pontue nasce, o que já estava no chão some e o placar sai da tela. Os pontos
+   * continuam salvos e voltam a aparecer ao retomar.
+   */
+  setItemsPaused(paused) {
+    this.itemsPaused = paused;
+    this.saveSetting("itens_pausados", paused ? "1" : "0");
+    if (paused) {
+      for (const id of this.items.keys()) this.broadcast({ t: "gone", id });
+      this.items.clear();
+    }
     this.broadcastBoard();
     return this.players().length;
   }
@@ -515,7 +532,9 @@ export class Sala extends DurableObject {
     this.addItem({ ...freeSpot(Math.random, room), room, gold: Math.random() < this.goldChance });
   }
 
+  /** Todo item que pontua nasce por aqui, para a pausa do /admin valer para qualquer um. */
   addItem(spec) {
+    if (this.itemsPaused) return;
     const inRoom = [...this.items.values()].filter((i) => i.room === spec.room);
     if (inRoom.length >= MAX_ITEMS) {
       const oldest = inRoom[0].id;
@@ -538,7 +557,7 @@ export class Sala extends DurableObject {
     this.dance(p, false);
     this.pinched.set(p.key, { until: p.stuck, x: p.x, y: p.y });
     const { pontos } = this.sql.exec("SELECT pontos FROM placar WHERE chave = ?", p.key).one();
-    const lost = Math.min(pontos, CRAB_POINTS);
+    const lost = this.itemsPaused ? 0 : Math.min(pontos, CRAB_POINTS);
     this.sql.exec("UPDATE placar SET pontos = pontos - ?, mordidas = mordidas + 1 WHERE chave = ?", lost, p.key);
     this.dirty = true;
     this.broadcast({ t: "pinch", id: p.id, ms: this.stuckMs, lost });
@@ -587,7 +606,9 @@ export class Sala extends DurableObject {
 
   broadcastBoard() {
     // Os pontos nem saem do servidor: esconder só na tela deixaria ver pelo navegador.
-    if (this.boardHidden) return this.broadcast({ t: "board", hidden: true, rows: [] });
+    if (this.boardHidden || this.itemsPaused) {
+      return this.broadcast({ t: "board", hidden: true, paused: this.itemsPaused, rows: [] });
+    }
     const online = new Map(this.players().map((p) => [p.key, p.id]));
     const rows = this.sql.exec(
       "SELECT chave, nome, pontos, dourados FROM placar ORDER BY pontos DESC, visto_em DESC LIMIT ?", BOARD_SIZE,
